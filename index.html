@@ -28,7 +28,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;cursor:grab;display:bloc
 #du{width:56px;background:#3b3b3b;color:var(--tx);border:1px solid var(--ln);border-radius:3px;padding:4px}
 select{background:var(--bt);color:var(--tx);border:1px solid #555;border-radius:3px;padding:4px}
 .hint{color:var(--mu);padding:6px;line-height:1.5}
-.opt{display:flex;gap:12px;padding:7px 10px;background:var(--hd);border-top:1px solid #1d1d1d}
+.opt{flex-wrap:wrap;display:flex;gap:8px 12px;padding:7px 10px;background:var(--hd);border-top:1px solid #1d1d1d}
 #seq{min-height:90px;border:1px dashed #888;border-radius:4px;padding:5px;margin:6px 0}
 #seq.over{border-color:#fff}.chip{display:inline-flex;gap:4px;align-items:center;background:#6a6a6a;border-radius:3px;padding:3px 8px;margin:2px;cursor:grab}
 .chip.over{outline:2px solid var(--ac)}
@@ -66,7 +66,7 @@ select{background:var(--bt);color:var(--tx);border:1px solid #555;border-radius:
  <div class="pg" id="r3"><label><input type="checkbox" id="useSeq"> Phát sequence</label>
   <div id="seq"></div><button class="b" id="addDelay" draggable="true">+ Ô trống (delay)</button> <button class="b" id="clrSeq">Xoá</button>
   <div class="hint">Kéo anim từ danh sách vào khung trên, kéo các chip để sắp xếp. Ô trống = delay.</div><div id="animsMix"></div></div>
- <div class="opt"><label title="Bật nếu texture của layer đang chọn là premultiplied alpha"><input type="checkbox" id="pma"> PMA</label></div>
+ <div class="opt"><label title="Bật nếu texture là premultiplied alpha"><input type="checkbox" id="pma"> PMA</label><label title="Bật nếu file Spine dùng Tint Black (2 màu)"><input type="checkbox" id="tint"> Use Tint</label><label>Scale <input id="sc" type="number" min="1" step="1" style="width:54px;background:#3b3b3b;color:#ddd;border:1px solid #262626;border-radius:3px;padding:3px">%</label></div>
 </aside>
 <div id="B">
  <button class="b" id="save">💾 Save</button>
@@ -95,10 +95,11 @@ const toast=(m,ms=4000)=>{const e=$('#toast');e.textContent=m;e.style.display='b
 const cur=()=>selS.has(sel)?layers.find(l=>l.id===sel):null,sels=()=>layers.filter(l=>selS.has(l.id));
 function norm(){if(!selS.has(sel)){const a=[...selS];sel=a.length?a[a.length-1]:null}}
 function arrange(ls){const n=ls.length,z=cam.z,wx=-cam.x/z,wy=-cam.y/z;
- if(n===1){ls[0].x=wx;ls[0].y=wy;if(ls[0].type==='spine')ls[0].scale/=z;return}
- const cols=Math.ceil(Math.sqrt(n*W/H)),rows=Math.ceil(n/cols),cw=W/z/cols,ch=H/z/rows;
- ls.forEach((L,i)=>{const c=i%cols,r=(i/cols)|0;L.x=wx+(c-(cols-1)/2)*cw;L.y=wy+(r-(rows-1)/2)*ch;
-  const bw=L.type==='img'?L.img.width:L.bw,bh=L.type==='img'?L.img.height:L.bh;L.scale=Math.min(cw*.85/(bw||1),ch*.85/(bh||1))})}
+ if(n===1){ls[0].x=wx;ls[0].y=wy;return}
+ const bw=L=>L.type==='img'?L.img.width:L.bw,bh=L=>L.type==='img'?L.img.height:L.bh;
+ const cw=(Math.max(...ls.map(bw))*1.1)||1,ch=(Math.max(...ls.map(bh))*1.1)||1;
+ const cols=Math.max(1,Math.min(n,Math.round(Math.sqrt(n*(W/H)*(ch/cw))))),rows=Math.ceil(n/cols);
+ ls.forEach((L,i)=>{const c=i%cols,r=(i/cols)|0;L.x=wx+(c-(cols-1)/2)*cw;L.y=wy+(r-(rows-1)/2)*ch;L.scale=1})}
 function bbox(L){const z=cam.z,cx=W/2+cam.x+L.x*z,cy=H/2+cam.y+L.y*z;
  if(L.type==='img'){const w=L.img.width*L.scale*z,h=L.img.height*L.scale*z;return{x:cx-w/2,y:cy-h/2,w,h}}
  const q=L.scale*z,b=L.lb;return{x:cx-L.cx*q+b.x*q,y:cy-L.cy*q+b.y*q,w:b.w*q,h:b.h*q}}
@@ -135,7 +136,7 @@ document.querySelectorAll('.tabs').forEach(tb=>tb.onclick=e=>{const k=e.target.d
  tb.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===e.target));
  tb.parentElement.querySelectorAll('.pg').forEach(p=>p.classList.toggle('on',p.id===k))});
 // undo / redo
-const snap=()=>JSON.stringify({bg:bgColor,ls:layers.map(l=>({id:l.id,vis:l.vis,locked:l.locked,x:l.x,y:l.y,scale:l.scale,anim:l.anim,loop:l.loop,seq:l.seq,useSeq:l.useSeq,skin:l.skin,pma:l.pma}))});
+const snap=()=>JSON.stringify({bg:bgColor,ls:layers.map(l=>({id:l.id,vis:l.vis,locked:l.locked,x:l.x,y:l.y,scale:l.scale,anim:l.anim,loop:l.loop,seq:l.seq,useSeq:l.useSeq,skin:l.skin,pma:l.pma,tint:l.tint}))});
 let hist=[],hi=-1;
 function commit(){const s=snap();if(hist[hi]===s)return;hist=hist.slice(0,hi+1);hist.push(s);hi=hist.length-1;if(hist.length>100){hist.shift();hi--}}
 function go(i){if(i<0||i>=hist.length)return;hi=i;const o=JSON.parse(hist[i]);bgColor=o.bg;$('#bgc').value=bgColor;
@@ -156,12 +157,12 @@ async function buildSpine(name,jtext,atext,pngs){
  const sp=new PIXI.spine.Spine(data);sp.autoUpdate=false;const sk=sp.skeleton;
  const L={id:++uid,type:'spine',vis:true,name,sp,sk,data,bts:atlas.pages.map(p=>p.baseTexture),src:{j:jtext,a:atext,p:pngs},x:0,y:0,scale:1,anim:data.animations[0]&&data.animations[0].name,loop:false,seq:[],useSeq:false,pma:false,skin:data.defaultSkin&&data.defaultSkin.name};
  sk.setToSetupPose();sp.update(0);const b=sp.getLocalBounds();
- L.scale=Math.min(W*.6/(b.width||1),H*.6/(b.height||1));L.cx=b.x+b.width/2;L.cy=b.y+b.height/2;L.bw=b.width;L.bh=b.height;L.lb={x:b.x,y:b.y,w:b.width,h:b.height};
+ L.scale=1;L.cx=b.x+b.width/2;L.cy=b.y+b.height/2;L.bw=b.width;L.bh=b.height;L.hasDark=data.slots.some(x=>x.darkColor);L.lb={x:b.x,y:b.y,w:b.width,h:b.height};
  pool.set(L.id,L);toast(`Đã tải ${name} (Spine ${ver}, runtime ${ver.slice(0,3)})`);return L}
 async function buildImg(name,u){const img=await ld(u);const L={id:++uid,type:'img',vis:true,name,img,src:{u},x:0,y:0,scale:Math.max(W/img.width,H/img.height)};pool.set(L.id,L);return L}
 async function loadScene(o){
  const out=[];for(const s of o.ls){const L=s.type==='img'?await buildImg(s.name,s.src.u):await buildSpine(s.name,s.src.j,s.src.a,s.src.p);
-  Object.assign(L,{x:s.x,y:s.y,scale:s.scale,vis:s.vis!==false,locked:!!s.locked});if(s.type==='spine')Object.assign(L,{anim:s.anim,loop:s.loop,seq:s.seq,useSeq:s.useSeq,skin:s.skin,pma:!!s.pma});setPma(L);out.push(L)}
+  Object.assign(L,{x:s.x,y:s.y,scale:s.scale,vis:s.vis!==false,locked:!!s.locked});if(s.type==='spine')Object.assign(L,{anim:s.anim,loop:s.loop,seq:s.seq,useSeq:s.useSeq,skin:s.skin,pma:!!s.pma,tint:!!s.tint});setPma(L);out.push(L)}
  layers=out;sel=out.length?out[out.length-1].id:null;selS=new Set(sel!=null?[sel]:[]);cam={x:0,y:0,z:1};bgColor=o.bg||bgColor;$('#bgc').value=bgColor;setDur(o.dur||0);t=0;toast('Đã mở scene')}
 async function handle(files){
  files=[...files];const js=files.filter(f=>/\.json$/i.test(f.name)),as=files.filter(f=>/\.(atlas|txt)$/i.test(f.name)),ps=files.filter(f=>/\.png$/i.test(f.name));
@@ -186,7 +187,7 @@ addEventListener('drop',e=>{e.preventDefault();$('#drop').style.display='none';i
 $('#bgc').oninput=e=>bgColor=e.target.value;$('#bgc').onchange=()=>commit();
 // save scene
 $('#save').onclick=async()=>{
- const o={spineScene:1,bg:bgColor,dur:durSec(),ls:layers.map(l=>({type:l.type,vis:l.vis,locked:l.locked,name:l.name,src:l.src,x:l.x,y:l.y,scale:l.scale,anim:l.anim,loop:l.loop,seq:l.seq,useSeq:l.useSeq,skin:l.skin,pma:l.pma}))};
+ const o={spineScene:1,bg:bgColor,dur:durSec(),ls:layers.map(l=>({type:l.type,vis:l.vis,locked:l.locked,name:l.name,src:l.src,x:l.x,y:l.y,scale:l.scale,anim:l.anim,loop:l.loop,seq:l.seq,useSeq:l.useSeq,skin:l.skin,pma:l.pma,tint:l.tint}))};
  if(await dl(new Blob([JSON.stringify(o)],{type:'application/json'}),'scene.json'))toast('Đã lưu scene.json – kéo file này vào app để mở lại')};
 // UI lists
 function refresh(c=true){norm();
@@ -208,7 +209,7 @@ function refresh(c=true){norm();
    const from=layers.indexOf(s),to=layers.indexOf(L);layers.splice(from,1);layers.splice(to,0,s);refresh()};
   box.appendChild(d)});
  const L=cur(),sp=L&&L.type==='spine';
- $('#pma').checked=!!(L&&L.pma);$('#pma').disabled=!sp;
+ $('#pma').checked=!!(L&&L.pma);$('#pma').disabled=!sp;$('#tint').checked=!!(L&&L.tint);$('#tint').disabled=!sp;syncSc();
  const an=$('#anims'),am=$('#animsMix');an.innerHTML=am.innerHTML='';
  if(sp)L.data.animations.forEach(a=>{const mk=()=>{const d=document.createElement('div');d.className='it'+(a.name===L.anim?' on':'');d.draggable=true;d.innerHTML=`<span>${a.name}</span><small>${fmt(a.duration)}</small>`;
    d.ondragstart=e=>e.dataTransfer.setData('text/x','A'+a.name);return d};
@@ -233,7 +234,10 @@ function dropSeq(m,at){const L=cur();if(!L||L.type!=='spine')return;
  if(m[0]==='S'){const f=+m.slice(1),[it]=L.seq.splice(f,1);L.seq.splice(at===undefined?L.seq.length:at,0,it)}
  else{const it=m[0]==='A'?{a:m.slice(1)}:m==='D'?{d:1}:null;if(!it)return;L.seq.splice(at===undefined?L.seq.length:at,0,it);L.useSeq=true}
  refresh()}
-$('#pma').onchange=e=>{const L=cur();if(L&&L.type==='spine'){L.pma=e.target.checked;setPma(L);commit()}};
+const syncSc=()=>{const L=cur();if(document.activeElement!==$('#sc'))$('#sc').value=L?Math.round(L.scale*100):''};
+$('#sc').onchange=e=>{const v=+e.target.value/100;if(v>0){sels().filter(l=>!l.locked).forEach(l=>l.scale=v);commit()}};
+$('#pma').onchange=e=>{const v=e.target.checked;sels().forEach(l=>{if(l.type==='spine'){l.pma=v;setPma(l)}});commit()};
+$('#tint').onchange=e=>{const v=e.target.checked;sels().forEach(l=>{if(l.type==='spine'){l.tint=v;if(v&&!l.hasDark)toast(l.name+': file này không có slot dùng Tint Black')}});commit()};
 $('#lpA').onclick=()=>{const L=cur();if(L&&L.type==='spine'){const v=!L.loop;sels().forEach(l=>{if(l.type==='spine')l.loop=v});refresh()}};
 $('#useSeq').onchange=e=>{const L=cur();if(L&&L.type==='spine'){L.useSeq=e.target.checked;t=0;commit()}};
 $('#clrSeq').onclick=()=>{const L=cur();if(L){L.seq=[];L.useSeq=false;refresh()}};
@@ -244,6 +248,15 @@ sq.ondrop=e=>{e.preventDefault();e.stopPropagation();sq.classList.remove('over')
 // timing
 const len=L=>{if(L.type!=='spine')return 0;if(L.useSeq&&L.seq.length)return L.seq.reduce((s,i)=>s+(i.a?L.data.findAnimation(i.a).duration:i.d),0);const a=L.anim&&L.data.findAnimation(L.anim);return a?a.duration:0};
 const dur=()=>durSec()||Math.max(.1,...layers.map(len));
+const TINT_FRAG='varying vec2 vTextureCoord;uniform sampler2D uSampler;uniform vec4 uLight;uniform vec3 uDark;void main(){vec4 c=texture2D(uSampler,vTextureCoord);gl_FragColor=vec4((c.a-c.rgb)*uDark+c.rgb*uLight.rgb,c.a*uLight.a);}';
+function applyTint(L){const sp=L.sp,sk=L.sk;if(!L.tf)L.tf=[];
+ sk.slots.forEach((sl,i)=>{const c=sp.slotContainers[i];if(!c)return;
+  if(!(L.tint&&sl.darkColor)){if(c.filters)c.filters=null;return}
+  let f=L.tf[i];if(!f)f=L.tf[i]=new PIXI.Filter(undefined,TINT_FRAG,{uLight:[1,1,1,1],uDark:[0,0,0]});
+  const k=sk.color,lc=sl.color,dc=sl.darkColor,a=lc.a*k.a;
+  f.uniforms.uLight=[lc.r*k.r*a,lc.g*k.g*a,lc.b*k.b*a,a];f.uniforms.uDark=[dc.r,dc.g,dc.b];
+  f.blendMode=sl.data.blendMode;c.filters=[f];
+  c.children.forEach(ch=>{ch.tint=0xffffff;ch.alpha=1;ch.blendMode=0})})}
 function pose(L,tt){const sk=L.sk;sk.setToSetupPose();if(L.skin)sk.setSkinByName(L.skin);sk.setSlotsToSetupPose();
  const ap=(a,lt,lp)=>a.apply(sk,-1,lt,lp,[],1,0,0);
  if(L.useSeq&&L.seq.length){let s=0;for(let i=0;i<L.seq.length;i++){const it=L.seq[i],d=it.a?L.data.findAnimation(it.a).duration:it.d,last=i===L.seq.length-1;
@@ -256,7 +269,7 @@ function draw(ctx,w,h,ox,oy){
   const px=W/2+cam.x+L.x*z-ox,py=H/2+cam.y+L.y*z-oy,q=L.scale*z;
   if(L.type==='img'){const iw=L.img.width*q,ih=L.img.height*q;ctx.drawImage(L.img,px-iw/2,py-ih/2,iw,ih);continue}
   pose(L,t);const sp=L.sp;sp.scale.set(q);sp.position.set(px-L.cx*q,py-L.cy*q);
-  sp.update(0);if(ctx===c2){const b=sp.getLocalBounds();L.lb={x:b.x,y:b.y,w:b.width,h:b.height}}
+  sp.update(0);applyTint(L);if(ctx===c2){const b=sp.getLocalBounds();L.lb={x:b.x,y:b.y,w:b.width,h:b.height}}
   stage.removeChildren();stage.addChild(sp);rnd.render(stage);ctx.drawImage(gc,0,0,w,h,0,0,w,h)}}
 // transport
 let last=performance.now();
@@ -301,7 +314,7 @@ cv.onpointermove=e=>{if(!drag)return;const dx=(e.clientX-drag.x)*kk(),dy=(e.clie
  else{if(Math.abs(dx)+Math.abs(dy)>2)drag.moved=true;if(drag.moved)drag.o.forEach(([l,x,y])=>{l.x=x+dx/cam.z;l.y=y+dy/cam.z})}};
 cv.onpointerup=()=>{if(drag&&drag.mode==='move'&&drag.moved)commit();drag=null;cv.style.cursor='grab'};
 cv.onwheel=e=>{e.preventDefault();const d=e.deltaY||e.deltaX,f=d<0?1.1:1/1.1;
- if(e.altKey){sels().filter(l=>!l.locked).forEach(L=>L.scale*=f);clearTimeout(wt);wt=setTimeout(commit,300);return}
+ if(e.altKey){sels().filter(l=>!l.locked).forEach(L=>L.scale*=f);syncSc();clearTimeout(wt);wt=setTimeout(commit,300);return}
  const r=cv.getBoundingClientRect(),mx=(e.clientX-r.left)*kk(),my=(e.clientY-r.top)*kk(),nz=Math.min(20,Math.max(.05,cam.z*f)),k=nz/cam.z;
  cam.x=mx-W/2-(mx-W/2-cam.x)*k;cam.y=my-H/2-(my-H/2-cam.y)*k;cam.z=nz};
 // record
