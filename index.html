@@ -301,31 +301,31 @@ function draw(ctx,w,h,ox,oy){
   stage.removeChildren();stage.addChild(sp);rnd.render(stage);ctx.drawImage(gc,0,0,w,h,0,0,w,h)}}
 // transport
 let last=performance.now();
-let hold=false,recBar=0,gifRec=null;const GIF_FPS=25,GIF_MAXPX=600000;
-const GIF_NC=128,GIF_DITHER=.88; // Photoshop "GIF 128 Dithered": 128 colors, diffusion 88%
-function buildPal(hist,sum){
+let hold=false,recBar=0,gifRec=null;const GIF_FPS=30,GIF_MAXPX=1000000;
+const GIF_NC=256,GIF_DITHER=.3; // Photoshop "GIF 128 Dithered" preset: 256 colours, diffusion dither 30%
+function buildPal(hist,sum,nc){
  const cols=[];for(let c=0;c<32768;c++)if(hist[c])cols.push(c);
  const ch=(c,k)=>k===0?c>>10:k===1?(c>>5)&31:c&31;
  const mk=b=>{let r=0,kk=0;if(b.length>1)for(let k=0;k<3;k++){let mn=31,mx=0;for(const c of b){const v=ch(c,k);if(v<mn)mn=v;if(v>mx)mx=v}if(mx-mn>r){r=mx-mn;kk=k}}return{b,r,k:kk}};
  const boxes=[mk(cols)];
- while(boxes.length<GIF_NC){let bi=-1,br=0;boxes.forEach((x,i)=>{if(x.r>br){br=x.r;bi=i}});if(bi<0)break;
+ while(boxes.length<nc){let bi=-1,br=0;boxes.forEach((x,i)=>{if(x.r>br){br=x.r;bi=i}});if(bi<0)break;
   const {b,k}=boxes[bi];b.sort((p,q)=>ch(p,k)-ch(q,k));let tot=0;for(const c of b)tot+=hist[c];
   let acc=0,m=0;for(;m<b.length-1;m++){acc+=hist[b[m]];if(acc>=tot/2)break}
   boxes.splice(bi,1,mk(b.slice(0,m+1)),mk(b.slice(m+1)))}
- const pal=new Uint8Array(GIF_NC*3);
+ const pal=new Uint8Array(nc*3);
  boxes.forEach((x,i)=>{let r=0,g=0,b2=0,w=0;for(const c of x.b){w+=hist[c];r+=sum[c*3];g+=sum[c*3+1];b2+=sum[c*3+2]}w=w||1;
   pal[i*3]=Math.round(r/w);pal[i*3+1]=Math.round(g/w);pal[i*3+2]=Math.round(b2/w)});
  return pal}
-function indexFrame(rgb,w,h,pal,nn){const idx=new Uint8Array(w*h),cl=v=>v<0?0:v>255?255:v;
- const near=key=>{const r=((key>>10)<<3)+4,g=(((key>>5)&31)<<3)+4,b=((key&31)<<3)+4;let bi=0,bd=1e9;
-  for(let i=0;i<GIF_NC;i++){const dr=pal[i*3]-r,dg=pal[i*3+1]-g,db=pal[i*3+2]-b,d=2*dr*dr+4*dg*dg+3*db*db;if(d<bd){bd=d;bi=i}}return bi};
+function indexFrame(rgb,w,h,pal,nn){const nc=GIF_NC,idx=new Uint8Array(w*h),cl=v=>v<0?0:v>255?255:v;
+ const near=key=>{const r=((key>>12)<<2)+2,g=(((key>>6)&63)<<2)+2,b=((key&63)<<2)+2;let bi=0,bd=1e9;
+  for(let i=0;i<nc;i++){const dr=pal[i*3]-r,dg=pal[i*3+1]-g,db=pal[i*3+2]-b,d=2*dr*dr+4*dg*dg+3*db*db;if(d<bd){bd=d;bi=i}}return bi};
  let cur=new Float32Array((w+2)*3),nxt=new Float32Array((w+2)*3);
  for(let y=0;y<h;y++){nxt.fill(0);const ltr=!(y&1),d=ltr?1:-1;
   for(let xx=0;xx<w;xx++){const x=ltr?xx:w-1-xx,k=(y*w+x)*3,ci=(x+1)*3;
    const r=cl(rgb[k]+cur[ci]),g=cl(rgb[k+1]+cur[ci+1]),b=cl(rgb[k+2]+cur[ci+2]);
-   const key=((r>>3)<<10)|((g>>3)<<5)|(b>>3);let p=nn[key];if(p<0)p=nn[key]=near(key);idx[y*w+x]=p;
+   const key=((r>>2)<<12)|((g>>2)<<6)|(b>>2);let p=nn[key];if(p<0)p=nn[key]=near(key);idx[y*w+x]=p;
    let er=r-pal[p*3],eg=g-pal[p*3+1],eb=b-pal[p*3+2];
-   if(Math.abs(er)+Math.abs(eg)+Math.abs(eb)<=12)continue; // keep flat colours clean
+   if(Math.abs(er)+Math.abs(eg)+Math.abs(eb)<=12)continue;
    er*=GIF_DITHER;eg*=GIF_DITHER;eb*=GIF_DITHER;
    const a=(x+1+d)*3,bb=(x+1-d)*3,c=(x+1)*3;
    cur[a]+=er*7/16;cur[a+1]+=eg*7/16;cur[a+2]+=eb*7/16;
@@ -344,14 +344,17 @@ function lzw(idx,mb){const CL=1<<mb,out=[],tab=new Int32Array(1<<20).fill(-1);le
   if(v>=0)p=v;else{put(p);if(next<4096)tab[key]=next++;else{put(CL,true);tab.fill(-1);next=CL+2;size=mb+1}p=k}}
  put(p);put(CL+1);if(nb>0)out.push(cur&255);return out}
 async function finishGif(g){toast('Đang tạo GIF…',60000);await new Promise(r=>setTimeout(r,30));
- const pal=buildPal(g.hist,g.sum),nn=new Int16Array(32768).fill(-1),P=[],w2=(n)=>[n&255,n>>8],dl5=Math.round(100/GIF_FPS);
- P.push(new Uint8Array([71,73,70,56,57,97,...w2(g.w),...w2(g.h),0,0,0,33,255,11,78,69,84,83,67,65,80,69,50,46,48,3,1,0,0,0]));
+ const P=[],w2=n=>[n&255,n>>8],pal=buildPal(g.hist,g.sum,GIF_NC),nn=new Int16Array(1<<18).fill(-1);
+ // header + global colour table + NETSCAPE loop extension (loop count 0 = forever)
+ P.push(new Uint8Array([71,73,70,56,57,97,...w2(g.w),...w2(g.h),0xF7,0,0]));P.push(pal);
+ P.push(new Uint8Array([33,255,11,78,69,84,83,67,65,80,69,50,46,48,3,1,0,0,0]));
  for(let n=0;n<g.frames.length;n++){const idx=indexFrame(g.frames[n],g.w,g.h,pal,nn);g.frames[n]=null;
-  P.push(new Uint8Array([33,249,4,0,dl5,0,0,0,44,0,0,0,0,...w2(g.w),...w2(g.h),0x86]));P.push(pal);
-  const b=lzw(idx,7),parts=[7];for(let i=0;i<b.length;i+=255){const c=b.slice(i,i+255);parts.push(c.length,...c)}parts.push(0);P.push(new Uint8Array(parts));
+  const dl=Math.round((n+1)*100/GIF_FPS)-Math.round(n*100/GIF_FPS); // keeps real duration (3/3/4 cs at 30 fps)
+  P.push(new Uint8Array([33,249,4,0x04,dl&255,dl>>8,0,0,44,0,0,0,0,...w2(g.w),...w2(g.h),0]));
+  const b=lzw(idx,8),parts=[8];for(let i=0;i<b.length;i+=255){const c=b.slice(i,i+255);parts.push(c.length,...c)}parts.push(0);P.push(new Uint8Array(parts));
   if(n%4===3){toast(`Đang tạo GIF… ${n+1}/${g.frames.length}`,60000);await new Promise(r=>setTimeout(r,0))}}
  P.push(new Uint8Array([59]));
- if(await dl(new Blob(P,{type:'image/gif'}),'vuckdiewer.gif'))toast('Đã xuất vuckdiewer.gif ('+g.w+'×'+g.h+', '+g.frames.length+' frame, '+GIF_FPS+' fps, 128 màu dithered)')}
+ if(await dl(new Blob(P,{type:'image/gif'}),'vuckdiewer.gif'))toast('Đã xuất vuckdiewer.gif ('+g.w+'×'+g.h+', '+g.frames.length+' frame, '+GIF_FPS+' fps, 256 màu, dither 30%, lặp vô hạn)')}
 function drawBar(){const w=rc.width,y0=rc.height-recBar,D=dur(),tt=Math.min(t,D),f=Math.round(recBar*.45);
  rcx.fillStyle='#222';rcx.fillRect(0,y0,w,recBar);rcx.font=`${f}px system-ui,sans-serif`;rcx.textBaseline='middle';rcx.textAlign='right';
  const txt=isF()?`${Math.round(tt*FPS)} / ${Math.round(D*FPS)}f`:`${tt.toFixed(2)} / ${D.toFixed(2)}s`,tw=rcx.measureText(txt).width,pad=Math.round(recBar*.4),bx=pad,bw=Math.max(10,w-tw-pad*3),by=y0+recBar/2;
@@ -411,7 +414,7 @@ function startRec(){
  const f=$('#fm').value,ty=f==='mp4'?['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm']:['video/webm;codecs=vp9','video/webm'],mt=ty.find(x=>MediaRecorder.isTypeSupported(x));
  ensureGc();rc=document.createElement('canvas');rc.width=Math.max(2,fr.w&~1);recBar=$('#tl').checked?Math.max(32,Math.round(fr.h*.05)&~1):0;rc.height=Math.max(2,fr.h&~1)+recBar;rcx=rc.getContext('2d');
  if(f==='gif'){const sc=Math.min(1,Math.sqrt(GIF_MAXPX/(rc.width*rc.height))),gw=Math.max(2,Math.round(rc.width*sc)),gh=Math.max(2,Math.round(rc.height*sc)),gs=document.createElement('canvas');gs.width=gw;gs.height=gh;
-  const gx=gs.getContext('2d',{willReadFrequently:true});gx.imageSmoothingQuality='high';gifRec={w:gw,h:gh,cx:gx,frames:[],bytes:0,hist:new Uint32Array(32768),sum:new Float64Array(98304)};t=0;playing=true;$('#pp').textContent='⏸';recording=true;$('#rec').textContent='■ Stop';$('#rec').classList.add('rec');return}
+  const gx=gs.getContext('2d',{willReadFrequently:true});gx.imageSmoothingQuality='high';gifRec={mode:f,w:gw,h:gh,cx:gx,frames:[],bytes:0,hist:new Uint32Array(32768),sum:new Float64Array(98304)};t=0;playing=true;$('#pp').textContent='⏸';recording=true;$('#rec').textContent='■ Stop';$('#rec').classList.add('rec');return}
  const ch=[];rec=new MediaRecorder(rc.captureStream(FPS),{mimeType:mt,videoBitsPerSecond:12e6});
  rec.ondataavailable=e=>e.data.size&&ch.push(e.data);
  rec.onstop=async()=>{const ext=mt.includes('webm')?'webm':'mp4';
