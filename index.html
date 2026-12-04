@@ -275,7 +275,7 @@ sq.ondrop=e=>{e.preventDefault();e.stopPropagation();sq.classList.remove('over')
 // timing
 const idur=(L,i)=>i.a?(i.lim>0?i.lim:L.data.findAnimation(i.a).duration):i.d;
 const len=L=>{if(L.type!=='spine')return 0;if(L.useSeq&&L.seq.length)return L.seq.reduce((s,i)=>s+idur(L,i),0);const a=L.anim&&L.data.findAnimation(L.anim);return a?a.duration:0};
-const dur=()=>durSec()||Math.max(.1,...layers.map(len));
+const dur=()=>durSec()||Math.max(.1,...layers.filter(l=>l.vis!==false).map(len)); // hidden layers don't count toward the shared timeline
 const TINT_FRAG='varying vec2 vTextureCoord;uniform sampler2D uSampler;uniform vec4 uLight;uniform vec3 uDark;void main(){vec4 c=texture2D(uSampler,vTextureCoord);gl_FragColor=vec4((c.a-c.rgb)*uDark+c.rgb*uLight.rgb,c.a*uLight.a);}';
 function applyTint(L){if(L.eng)return;const sp=L.sp,sk=L.sk;if(!L.tf)L.tf=[];
  sk.slots.forEach((sl,i)=>{const c=sp.slotContainers[i];if(!c)return;
