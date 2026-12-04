@@ -6,6 +6,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@pixi-spine/runtime-3.7@4.0.6/dist/runtime-3.7.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@pixi-spine/runtime-3.8@4.0.6/dist/runtime-3.8.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@pixi-spine/runtime-4.1@4.0.6/dist/runtime-4.1.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@esotericsoftware/spine-webgl@4.2.100/dist/iife/spine-webgl.js"></script>
 <style>
 :root{--bg:#2f2f2f;--pn:#4a4a4a;--hd:#2b2b2b;--ln:#262626;--tx:#ddd;--mu:#9b9b9b;--ac:#2d8fd5;--sel:#86a3a5;--bt:#656565;color-scheme:dark}
 *{box-sizing:border-box}html,body{height:100%;margin:0}
@@ -60,7 +61,7 @@ select{background:var(--bt);color:var(--tx);border:1px solid #555;border-radius:
 <div id="C"><canvas id="cv"></canvas><div id="fr"></div></div>
 <aside id="R">
  <div class="rz" id="rzR" title="Kéo để đổi độ rộng"></div>
- <div class="tabs"><button class="on" data-t="r1">Animations</button><button data-t="r2">Skins</button><button data-t="r3">Mix</button></div>
+ <div class="tabs"><button class="on" data-t="r1">Animations</button><button data-t="r2">Skins</button><button data-t="r3">Sequence</button></div>
  <div class="pg on" id="r1"><button class="b" id="lpA" style="width:100%;margin-bottom:8px">Loop anim: Tắt</button><div id="anims"></div></div>
  <div class="pg" id="r2"><div id="skins"></div></div>
  <div class="pg" id="r3"><label><input type="checkbox" id="useSeq"> Phát sequence</label>
@@ -70,14 +71,14 @@ select{background:var(--bt);color:var(--tx);border:1px solid #555;border-radius:
 </aside>
 <div id="B">
  <button class="b" id="save">💾 Save</button>
- <button class="b" id="pp">⏸</button><button class="b" id="rs">⏮</button>
+ <button class="b" id="pp">⏸</button><button class="b" id="rs" title="Restart (D)">⏮</button>
  <input type="range" id="sl" min="0" max="1" step="0.0001" value="0"><span id="tm"></span>
  <select id="un"><option value="s">Giây</option><option value="f">Frame</option></select>
  <label>Thời gian <input id="du" placeholder="auto"> <span id="duu">s</span></label>
  <button class="b on" id="lp">Loop</button>
- <select id="fm"><option value="mp4">mp4</option><option value="webm">webm</option></select>
- <select id="fs" title="Khung record"><option value="land">1280×720 ngang</option><option value="port">720×1280 dọc</option><option value="sq">500×500 vuông</option><option value="full" selected>Toàn khung nhìn</option><option value="custom" hidden>Tuỳ chỉnh</option></select>
- <label title="Chèn thanh thời gian bên dưới video"><input type="checkbox" id="tl"> Thanh thời gian</label>
+ <select id="fm"><option value="mp4">mp4</option><option value="webm">webm</option><option value="gif">gif</option></select>
+ <select id="fs" title="Khung record"><option value="full" selected>Toàn khung nhìn</option><option value="custom">Custom</option></select>
+ <label title="Chèn thanh thời gian bên dưới video"><input type="checkbox" id="tl"> Record timeline</label>
  <button class="b" id="rec">● Record</button>
 </div>
 <div id="toast"></div><div id="drop">Thả file Spine vào đây</div>
@@ -110,22 +111,21 @@ const isF=()=>$('#un').value==='f',fmt=x=>isF()?Math.round(x*FPS)+'f':x.toFixed(
 const durSec=()=>{const v=parseFloat($('#du').value);return v>0?(isF()?v/FPS:v):0};
 const setDur=x=>{$('#du').value=x>0?(isF()?Math.round(x*FPS):+(+x).toFixed(2)):''};
 // record frame
-const PRE={land:[1280,720],port:[720,1280],sq:[500,500]};
-let fr={x:0,y:0,w:1280,h:720},frInit=false,fd=null,rc=null,rcx=null;
+let fr={x:0,y:0,w:1280,h:720},frInit=false,fd=null,rc=null,rcx=null,lastCustom=null;
 ['n','s','e','w','ne','nw','se','sw','m'].forEach(k=>{const d=document.createElement('div');d.className='hd';d.dataset.h=k;if(k==='m')d.id='frl';$('#fr').appendChild(d)});
 function ensureGc(){const nw=Math.max(W,fr.w),nh=Math.max(H,fr.h);if(gc.width<nw||gc.height<nh)rnd.resize(Math.max(gc.width,nw),Math.max(gc.height,nh))}
 function updateFr(){const e=$('#fr');e.style.display=$('#fs').value==='full'?'none':'block';Object.assign(e.style,{left:fr.x+'px',top:fr.y+'px',width:fr.w+'px',height:fr.h+'px'});$('#frl').textContent=`REC ${fr.w}×${fr.h}`}
-function setPreset(k){if(k==='full')fr={x:0,y:0,w:W,h:H};else if(PRE[k]){const[w,h]=PRE[k];fr={x:Math.round((W-w)/2),y:Math.round((H-h)/2),w,h}}ensureGc();updateFr()}
+function setPreset(k){if(k==='full')fr={x:0,y:0,w:W,h:H};else fr=lastCustom?{...lastCustom}:{x:Math.round((W-500)/2),y:Math.round((H-500)/2),w:500,h:500};ensureGc();updateFr()}
 $('#fs').onchange=e=>setPreset(e.target.value);
 $('#fr').addEventListener('pointerdown',e=>{const h=e.target.dataset.h;if(!h||recording)return;fd={h,x:e.clientX,y:e.clientY,o:{...fr}};e.target.setPointerCapture(e.pointerId);e.stopPropagation()});
 $('#fr').addEventListener('pointermove',e=>{if(!fd)return;const dx=e.clientX-fd.x,dy=e.clientY-fd.y,o=fd.o,h=fd.h;
  if(h==='m'){fr.x=o.x+dx;fr.y=o.y+dy}else{
   if(h.includes('e'))fr.w=Math.max(40,o.w+dx);if(h.includes('s'))fr.h=Math.max(40,o.h+dy);
   if(h.includes('w')){fr.w=Math.max(40,o.w-dx);fr.x=o.x+o.w-fr.w}if(h.includes('n')){fr.h=Math.max(40,o.h-dy);fr.y=o.y+o.h-fr.h}}
- $('#fs').value='custom';ensureGc();updateFr()});
+ $('#fs').value='custom';lastCustom={...fr};ensureGc();updateFr()});
 $('#fr').addEventListener('pointerup',()=>{fd=null});
 // canvas fills the whole centre area
-new ResizeObserver(()=>{const r=$('#C').getBoundingClientRect();W=Math.max(2,Math.floor(r.width/2)*2);H=Math.max(2,Math.floor(r.height/2)*2);cv.width=W;cv.height=H;ensureGc();if($('#fs').value==='full')setPreset('full');else if(!frInit){frInit=true;setPreset('land')}else updateFr()}).observe($('#C'));
+new ResizeObserver(()=>{const r=$('#C').getBoundingClientRect();W=Math.max(2,Math.floor(r.width/2)*2);H=Math.max(2,Math.floor(r.height/2)*2);cv.width=W;cv.height=H;ensureGc();if($('#fs').value==='full')setPreset('full');else if(!frInit){frInit=true;setPreset('custom')}else updateFr()}).observe($('#C'));
 // downloads (artifact capability, falls back to normal download)
 let DL=null;(async()=>{try{DL=window.claude&&await claude.use('downloads')}catch(e){}})();
 async function dl(blob,name){
@@ -145,20 +145,45 @@ function setPma(L){if(L.bts)L.bts.forEach(b=>{const m=L.pma?2:1;if(b.alphaMode!=
 // loading
 const rd=(f,m)=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;m==='t'?r.readAsText(f):r.readAsDataURL(f)});
 const ld=u=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=u});
+function pageNames(t){const L=t.split(/\r?\n/),o=[];for(let i=0;i<L.length-1;i++){const a=L[i].trim();if(a&&!a.includes(':')&&/^(size|format|filter|repeat|pma|scale)\s*:/i.test(L[i+1].trim()))o.push(a)}return o}
 const base=n=>n.replace(/\.(json|atlas|txt|png)$/i,'').replace(/\.atlas$/i,'');
 async function buildSpine(name,jtext,atext,pngs){
  const obj=JSON.parse(jtext),ver=(obj.skeleton&&obj.skeleton.spine)||'4.1',rt=RT[ver.slice(0,3)];
+ if(ver.slice(0,3)==='4.2')return buildSpine42(name,jtext,atext,pngs,obj);
  if(!rt)throw Error('Chưa hỗ trợ Spine '+ver);
  if(!pngs.length)throw Error('Thiếu file .png');
  const imgs=await Promise.all(pngs.map(async p=>({n:p.n,img:await ld(p.u)})));
  let k=0;
- const atlas=await new Promise((ok,no)=>new PIXI.spine.TextureAtlas(atext,(pn,cb)=>{const f=imgs.find(x=>x.n===pn)||imgs[k]||imgs[0];k++;cb(PIXI.BaseTexture.from(f.img))},r=>r?ok(r):no(Error('Atlas lỗi'))));
+ const atlas=await new Promise((ok,no)=>new PIXI.spine.TextureAtlas(atext,(pn,cb)=>{const f=imgs.find(x=>x.n.toLowerCase()===pn.toLowerCase())||imgs[k]||imgs[0];k++;cb(PIXI.BaseTexture.from(f.img))},r=>r?ok(r):no(Error('Atlas lỗi'))));
  const data=new rt.SkeletonJson(new rt.AtlasAttachmentLoader(atlas)).readSkeletonData(obj);
  const sp=new PIXI.spine.Spine(data);sp.autoUpdate=false;const sk=sp.skeleton;
  const L={id:++uid,type:'spine',vis:true,name,sp,sk,data,bts:atlas.pages.map(p=>p.baseTexture),src:{j:jtext,a:atext,p:pngs},x:0,y:0,scale:1,anim:data.animations[0]&&data.animations[0].name,loop:false,seq:[],useSeq:false,pma:false,skin:data.defaultSkin&&data.defaultSkin.name};
  sk.setToSetupPose();sp.update(0);const b=sp.getLocalBounds();
  L.scale=1;L.cx=b.x+b.width/2;L.cy=b.y+b.height/2;L.bw=b.width;L.bh=b.height;L.hasDark=data.slots.some(x=>x.darkColor);L.lb={x:b.x,y:b.y,w:b.width,h:b.height};
  pool.set(L.id,L);toast(`Đã tải ${name} (Spine ${ver}, runtime ${ver.slice(0,3)})`);return L}
+let g42=null,ctx42=null,r42=null;
+function ensure42(){if(g42)return;g42=document.createElement('canvas');g42.width=gc.width;g42.height=gc.height;
+ const gl=g42.getContext('webgl',{alpha:true,premultipliedAlpha:true,preserveDrawingBuffer:true});
+ ctx42=new spine.ManagedWebGLRenderingContext(gl);r42=new spine.SceneRenderer(g42,ctx42,true)}
+async function buildSpine42(name,jtext,atext,pngs,obj){
+ ensure42();if(!pngs.length)throw Error('Thiếu file .png');
+ const imgs=await Promise.all(pngs.map(async p=>({n:p.n,img:await ld(p.u)})));
+ const atlas=new spine.TextureAtlas(atext);let k=0;
+ atlas.pages.forEach(p=>{const f=imgs.find(x=>x.n.toLowerCase()===p.name.toLowerCase())||imgs[k]||imgs[0];k++;p.setTexture(new spine.GLTexture(ctx42,f.img))});
+ const data=new spine.SkeletonJson(new spine.AtlasAttachmentLoader(atlas)).readSkeletonData(obj);
+ const sk=new spine.Skeleton(data);sk.setToSetupPose();sk.updateWorldTransform(spine.Physics.pose);
+ const o=new spine.Vector2(),z=new spine.Vector2();sk.getBounds(o,z,[]);
+ const L={id:++uid,type:'spine',eng:42,vis:true,name,sk,data,src:{j:jtext,a:atext,p:pngs},x:0,y:0,scale:1,anim:data.animations[0]&&data.animations[0].name,loop:false,seq:[],useSeq:false,pma:atlas.pages.some(p=>p.pma),skin:data.defaultSkin&&data.defaultSkin.name,hasDark:data.slots.some(x=>x.darkColor)};
+ L.cx=o.x+z.x/2;L.cy=-(o.y+z.y/2);L.bw=z.x;L.bh=z.y;L.lb={x:o.x,y:-(o.y+z.y),w:z.x,h:z.y};
+ pool.set(L.id,L);toast(`Đã tải ${name} (Spine ${obj.skeleton.spine}, runtime 4.2)`);return L}
+function draw42(L,ctx,w,h,px,py,q){const sk=L.sk,P=spine.Physics.pose;
+ if(g42.width!==gc.width||g42.height!==gc.height){g42.width=gc.width;g42.height=gc.height}
+ pose(L,t);
+ if(ctx===c2){sk.scaleX=sk.scaleY=1;sk.x=sk.y=0;sk.updateWorldTransform(P);const o=new spine.Vector2(),z=new spine.Vector2();sk.getBounds(o,z,[]);L.lb={x:o.x,y:-(o.y+z.y),w:z.x,h:z.y}}
+ sk.scaleX=sk.scaleY=q;sk.x=px-L.cx*q;sk.y=g42.height-py+L.cy*q;sk.updateWorldTransform(P);
+ const gl=ctx42.gl,oc=r42.camera;gl.viewport(0,0,g42.width,g42.height);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
+ oc.position.x=g42.width/2;oc.position.y=g42.height/2;oc.setViewport(g42.width,g42.height);oc.update();
+ r42.begin();r42.drawSkeleton(sk,!!L.pma);r42.end();ctx.drawImage(g42,0,0,w,h,0,0,w,h)}
 async function buildImg(name,u){const img=await ld(u);const L={id:++uid,type:'img',vis:true,name,img,src:{u},x:0,y:0,scale:Math.max(W/img.width,H/img.height)};pool.set(L.id,L);return L}
 async function loadScene(o){
  const out=[];for(const s of o.ls){const L=s.type==='img'?await buildImg(s.name,s.src.u):await buildSpine(s.name,s.src.j,s.src.a,s.src.p);
@@ -172,9 +197,10 @@ async function handle(files){
   const pdata=async arr=>Promise.all(arr.map(async f=>({n:f.name,u:await rd(f)})));
   for(const j of js){const jt=await rd(j,'t');let o=null;try{o=JSON.parse(jt)}catch(e){}
    if(o&&o.spineScene){await loadScene(o);continue}
-   const b=base(j.name),a=as.find(x=>base(x.name)===b)||as[0],p=ps.filter(x=>base(x.name)===b);
+   const b=base(j.name),a=as.find(x=>base(x.name)===b)||as[0],p0=ps.filter(x=>base(x.name)===b);
    if(!a)throw Error('Thiếu file .atlas');
-   spL.push(await buildSpine(j.name.replace(/\.json$/i,''),jt,await rd(a,'t'),await pdata(p.length?p:ps)))}
+   const at=await rd(a,'t'),pn=pageNames(at).map(x=>x.toLowerCase());let p=ps.filter(x=>pn.includes(x.name.toLowerCase()));if(!p.length)p=p0.length?p0:ps;
+   spL.push(await buildSpine(j.name.replace(/\.json$/i,''),jt,at,await pdata(p)))}
   if(spL.length)arrange(spL);
   if(!spL.length&&imL.length>1)arrange(imL);
   else imL.forEach(L=>{L.x=-cam.x/cam.z;L.y=-cam.y/cam.z;L.scale=Math.max(W/L.img.width,H/L.img.height)/cam.z});
@@ -221,9 +247,9 @@ function refresh(c=true){norm();
   d.onclick=()=>{L.skin=s.name;refresh()};sk.appendChild(d)});
  const sq=$('#seq');sq.innerHTML='';$('#useSeq').checked=!!(sp&&L.useSeq);
  if(sp)L.seq.forEach((s,i)=>{const c=document.createElement('span');c.className='chip';c.draggable=true;
-  c.innerHTML=s.a?`${i+1}. ${s.a} <small>${fmt(L.data.findAnimation(s.a).duration)}</small>`:`${i+1}. ⏱ <input type="number" min="${isF()?1:0.1}" step="${isF()?1:0.1}" value="${isF()?Math.round(s.d*FPS):s.d}">${isF()?'f':'s'}`;
+  c.innerHTML=s.a?`${i+1}. ${s.a} <small>${fmt(L.data.findAnimation(s.a).duration)}</small> <small title="Giới hạn thời gian play. Để trống = phát đủ">giới hạn</small><input type="number" min="0" step="${isF()?1:0.1}" placeholder="full" value="${s.lim>0?(isF()?Math.round(s.lim*FPS):+s.lim.toFixed(2)):''}">${isF()?'f':'s'}`:`${i+1}. ⏱ <input type="number" min="${isF()?1:0.1}" step="${isF()?1:0.1}" value="${isF()?Math.round(s.d*FPS):s.d}">${isF()?'f':'s'}`;
   const x=document.createElement('b');x.textContent='×';x.style.cursor='pointer';x.onclick=()=>{L.seq.splice(i,1);refresh()};c.appendChild(x);
-  const inp=c.querySelector('input');if(inp){inp.oninput=()=>{const v=+inp.value||1;s.d=Math.max(.03,isF()?v/FPS:v)};inp.onchange=()=>commit()}
+  const inp=c.querySelector('input');if(inp){inp.oninput=()=>{const v=+inp.value;if(s.a)s.lim=v>0?(isF()?v/FPS:v):0;else{const w=v||1;s.d=Math.max(.03,isF()?w/FPS:w)}};inp.onchange=()=>refresh()}
   c.ondragstart=e=>{e.stopPropagation();e.dataTransfer.setData('text/x','S'+i)};
   c.ondragover=e=>{e.preventDefault();e.stopPropagation();c.classList.add('over')};c.ondragleave=()=>c.classList.remove('over');
   c.ondrop=e=>{e.preventDefault();e.stopPropagation();dropSeq(e.dataTransfer.getData('text/x'),i)};
@@ -246,10 +272,11 @@ $('#addDelay').onclick=()=>{const L=cur();if(L&&L.type==='spine'){L.seq.push({d:
 const sq=$('#seq');sq.ondragover=e=>{e.preventDefault();sq.classList.add('over')};sq.ondragleave=()=>sq.classList.remove('over');
 sq.ondrop=e=>{e.preventDefault();e.stopPropagation();sq.classList.remove('over');dropSeq(e.dataTransfer.getData('text/x'))};
 // timing
-const len=L=>{if(L.type!=='spine')return 0;if(L.useSeq&&L.seq.length)return L.seq.reduce((s,i)=>s+(i.a?L.data.findAnimation(i.a).duration:i.d),0);const a=L.anim&&L.data.findAnimation(L.anim);return a?a.duration:0};
+const idur=(L,i)=>i.a?(i.lim>0?i.lim:L.data.findAnimation(i.a).duration):i.d;
+const len=L=>{if(L.type!=='spine')return 0;if(L.useSeq&&L.seq.length)return L.seq.reduce((s,i)=>s+idur(L,i),0);const a=L.anim&&L.data.findAnimation(L.anim);return a?a.duration:0};
 const dur=()=>durSec()||Math.max(.1,...layers.map(len));
 const TINT_FRAG='varying vec2 vTextureCoord;uniform sampler2D uSampler;uniform vec4 uLight;uniform vec3 uDark;void main(){vec4 c=texture2D(uSampler,vTextureCoord);gl_FragColor=vec4((c.a-c.rgb)*uDark+c.rgb*uLight.rgb,c.a*uLight.a);}';
-function applyTint(L){const sp=L.sp,sk=L.sk;if(!L.tf)L.tf=[];
+function applyTint(L){if(L.eng)return;const sp=L.sp,sk=L.sk;if(!L.tf)L.tf=[];
  sk.slots.forEach((sl,i)=>{const c=sp.slotContainers[i];if(!c)return;
   if(!(L.tint&&sl.darkColor)){if(c.filters)c.filters=null;return}
   let f=L.tf[i];if(!f)f=L.tf[i]=new PIXI.Filter(undefined,TINT_FRAG,{uLight:[1,1,1,1],uDark:[0,0,0]});
@@ -259,43 +286,90 @@ function applyTint(L){const sp=L.sp,sk=L.sk;if(!L.tf)L.tf=[];
   c.children.forEach(ch=>{ch.tint=0xffffff;ch.alpha=1;ch.blendMode=0})})}
 function pose(L,tt){const sk=L.sk;sk.setToSetupPose();if(L.skin)sk.setSkinByName(L.skin);sk.setSlotsToSetupPose();
  const ap=(a,lt,lp)=>a.apply(sk,-1,lt,lp,[],1,0,0);
- if(L.useSeq&&L.seq.length){let s=0;for(let i=0;i<L.seq.length;i++){const it=L.seq[i],d=it.a?L.data.findAnimation(it.a).duration:it.d,last=i===L.seq.length-1;
-   if(tt<s+d||last){if(it.a)ap(L.data.findAnimation(it.a),Math.min(tt-s,d),false);break}s+=d}}
+ if(L.useSeq&&L.seq.length){let s=0;for(let i=0;i<L.seq.length;i++){const it=L.seq[i],d=idur(L,it),last=i===L.seq.length-1;
+   if(tt<s+d||last){if(it.a){const a=L.data.findAnimation(it.a),lt=Math.min(tt-s,d);if(lt<=a.duration)ap(a,lt,false)}break}s+=d}}
  else if(L.anim){const a=L.data.findAnimation(L.anim);if(a)ap(a,L.loop?tt:Math.min(tt,a.duration),L.loop)}
- sk.updateWorldTransform()}
+ sk.updateWorldTransform(L.eng?spine.Physics.pose:undefined)}
 function draw(ctx,w,h,ox,oy){
  ctx.fillStyle=bgColor;ctx.fillRect(0,0,w,h);const z=cam.z;
  for(const L of layers){if(L.vis===false)continue;
   const px=W/2+cam.x+L.x*z-ox,py=H/2+cam.y+L.y*z-oy,q=L.scale*z;
   if(L.type==='img'){const iw=L.img.width*q,ih=L.img.height*q;ctx.drawImage(L.img,px-iw/2,py-ih/2,iw,ih);continue}
+  if(L.eng){draw42(L,ctx,w,h,px,py,q);continue}
   pose(L,t);const sp=L.sp;sp.scale.set(q);sp.position.set(px-L.cx*q,py-L.cy*q);
   sp.update(0);applyTint(L);if(ctx===c2){const b=sp.getLocalBounds();L.lb={x:b.x,y:b.y,w:b.width,h:b.height}}
   stage.removeChildren();stage.addChild(sp);rnd.render(stage);ctx.drawImage(gc,0,0,w,h,0,0,w,h)}}
 // transport
 let last=performance.now();
-let hold=false,recBar=0;
+let hold=false,recBar=0,gifRec=null;const GIF_FPS=25,GIF_MAXPX=600000;
+function buildPal(hist,sum){
+ const cols=[];for(let c=0;c<32768;c++)if(hist[c])cols.push(c);
+ const ch=(c,k)=>k===0?c>>10:k===1?(c>>5)&31:c&31;
+ const mk=b=>{let r=0,kk=0;if(b.length>1)for(let k=0;k<3;k++){let mn=31,mx=0;for(const c of b){const v=ch(c,k);if(v<mn)mn=v;if(v>mx)mx=v}if(mx-mn>r){r=mx-mn;kk=k}}return{b,r,k:kk}};
+ const boxes=[mk(cols)];
+ while(boxes.length<256){let bi=-1,br=0;boxes.forEach((x,i)=>{if(x.r>br){br=x.r;bi=i}});if(bi<0)break;
+  const {b,k}=boxes[bi];b.sort((p,q)=>ch(p,k)-ch(q,k));let tot=0;for(const c of b)tot+=hist[c];
+  let acc=0,m=0;for(;m<b.length-1;m++){acc+=hist[b[m]];if(acc>=tot/2)break}
+  boxes.splice(bi,1,mk(b.slice(0,m+1)),mk(b.slice(m+1)))}
+ const pal=new Uint8Array(768),map=new Uint8Array(32768);
+ boxes.forEach((x,i)=>{let r=0,g=0,b2=0,w=0;for(const c of x.b){w+=hist[c];r+=sum[c*3];g+=sum[c*3+1];b2+=sum[c*3+2]}w=w||1;
+  pal[i*3]=Math.round(r/w);pal[i*3+1]=Math.round(g/w);pal[i*3+2]=Math.round(b2/w);for(const c of x.b)map[c]=i});
+ return{pal,map,has:hist}}
+const BAY=(()=>{let m=[[0]];for(let s=1;s<8;s*=2){const n=s*2,o=Array.from({length:n},()=>Array(n));for(let y=0;y<s;y++)for(let x=0;x<s;x++){const v=4*m[y][x];o[y][x]=v;o[y][x+s]=v+2;o[y+s][x]=v+3;o[y+s][x+s]=v+1}m=o}return m.flat()})();
+function indexFrame(rgb,w,h,pal,map,has){const idx=new Uint8Array(w*h),cl=v=>v<0?0:v>255?255:v|0;
+ for(let y=0,i=0;y<h;y++)for(let x=0;x<w;x++,i++){const k=i*3,r=rgb[k],g=rgb[k+1],b=rgb[k+2];let p=map[((r>>3)<<10)|((g>>3)<<5)|(b>>3)];
+  if(Math.abs(pal[p*3]-r)+Math.abs(pal[p*3+1]-g)+Math.abs(pal[p*3+2]-b)>18){const d=(BAY[(y&7)*8+(x&7)]-31.5)*.4;const c2=((cl(r+d)>>3)<<10)|((cl(g+d)>>3)<<5)|(cl(b+d)>>3);if(has[c2])p=map[c2]}
+  idx[i]=p}return idx}
+function gifCapture(){const g=gifRec;g.cx.drawImage(rc,0,0,g.w,g.h);const d=g.cx.getImageData(0,0,g.w,g.h).data,n=g.w*g.h,rgb=new Uint8Array(n*3),H2=g.hist,S=g.sum;
+ for(let i=0,j=0,k=0;i<n;i++,j+=4,k+=3){const r=d[j],gg=d[j+1],b=d[j+2];rgb[k]=r;rgb[k+1]=gg;rgb[k+2]=b;const c=((r>>3)<<10)|((gg>>3)<<5)|(b>>3);H2[c]++;S[c*3]+=r;S[c*3+1]+=gg;S[c*3+2]+=b}
+ g.frames.push(rgb);g.bytes+=rgb.length;if(g.bytes>4.2e8){toast('Đạt giới hạn bộ nhớ GIF – tự dừng và xuất');stopRec()}}
+function lzw(idx){const out=[],tab=new Int32Array(1<<20).fill(-1);let size=9,next=258,cur=0,nb=0;
+ const put=(c,clr)=>{if(!clr&&next>(1<<size)&&size<12)size++;cur|=c<<nb;nb+=size;while(nb>=8){out.push(cur&255);cur>>=8;nb-=8}};
+ put(256,true);let p=idx[0];
+ for(let i=1;i<idx.length;i++){const k=idx[i],key=(p<<8)|k,v=tab[key];
+  if(v>=0)p=v;else{put(p);if(next<4096)tab[key]=next++;else{put(256,true);tab.fill(-1);next=258;size=9}p=k}}
+ put(p);put(257);if(nb>0)out.push(cur&255);return out}
+async function finishGif(g){toast('Đang tạo GIF…',60000);await new Promise(r=>setTimeout(r,30));
+ const {pal,map,has}=buildPal(g.hist,g.sum),P=[],w2=(n)=>[n&255,n>>8],dl5=Math.round(100/GIF_FPS);
+ P.push(new Uint8Array([71,73,70,56,57,97,...w2(g.w),...w2(g.h),0,0,0,33,255,11,78,69,84,83,67,65,80,69,50,46,48,3,1,0,0,0]));
+ for(let n=0;n<g.frames.length;n++){const idx=indexFrame(g.frames[n],g.w,g.h,pal,map,has);g.frames[n]=null;
+  P.push(new Uint8Array([33,249,4,0,dl5,0,0,0,44,0,0,0,0,...w2(g.w),...w2(g.h),0x87]));P.push(pal);
+  const b=lzw(idx),parts=[8];for(let i=0;i<b.length;i+=255){const c=b.slice(i,i+255);parts.push(c.length,...c)}parts.push(0);P.push(new Uint8Array(parts));
+  if(n%4===3){toast(`Đang tạo GIF… ${n+1}/${g.frames.length}`,60000);await new Promise(r=>setTimeout(r,0))}}
+ P.push(new Uint8Array([59]));
+ if(await dl(new Blob(P,{type:'image/gif'}),'vuckdiewer.gif'))toast('Đã xuất vuckdiewer.gif ('+g.w+'×'+g.h+', '+g.frames.length+' frame, '+GIF_FPS+' fps)')}
 function drawBar(){const w=rc.width,y0=rc.height-recBar,D=dur(),tt=Math.min(t,D),f=Math.round(recBar*.45);
  rcx.fillStyle='#222';rcx.fillRect(0,y0,w,recBar);rcx.font=`${f}px system-ui,sans-serif`;rcx.textBaseline='middle';rcx.textAlign='right';
  const txt=isF()?`${Math.round(tt*FPS)} / ${Math.round(D*FPS)}f`:`${tt.toFixed(2)} / ${D.toFixed(2)}s`,tw=rcx.measureText(txt).width,pad=Math.round(recBar*.4),bx=pad,bw=Math.max(10,w-tw-pad*3),by=y0+recBar/2;
  rcx.fillStyle='#555';rcx.fillRect(bx,by-3,bw,6);rcx.fillStyle='#2dd5e0';rcx.fillRect(bx,by-3,bw*tt/D,6);rcx.fillRect(bx+bw*tt/D-2,by-8,4,16);
  rcx.fillStyle='#ddd';rcx.fillText(txt,w-pad,by)}
 function tick(n){const dt=Math.min((n-last)/1000,.1);last=n;const D=dur();
- if(playing&&!hold){t+=dt;
+ if(playing&&!hold&&!gifRec){t+=dt;
   if(loop&&t>=D){if(recording){t=D;hold=true;setTimeout(()=>{stopRec();hold=false},150)}else t%=D}}
- draw(c2,W,H,0,0);overlay();if(recording&&rcx){draw(rcx,rc.width,rc.height-recBar,fr.x,fr.y);if(recBar)drawBar()}
+ draw(c2,W,H,0,0);overlay();if(recording&&rcx){draw(rcx,rc.width,rc.height-recBar,fr.x,fr.y);if(recBar)drawBar();if(gifRec){gifCapture();t+=1/GIF_FPS;if(loop&&t>=D)stopRec()}}
  const sl=$('#sl');sl.max=D;sl.value=Math.min(t,D);
  $('#tm').textContent=isF()?`${Math.round(Math.min(t,D)*FPS)} / ${Math.round(D*FPS)}f`:`${Math.min(t,D).toFixed(2)} / ${D.toFixed(2)}s`;
  requestAnimationFrame(tick)}
 $('#un').onchange=()=>{const v=parseFloat($('#du').value),old=isF()?'s':'f';if(v>0)setDur(old==='f'?v/FPS:v*1);$('#duu').textContent=isF()?'f':'s';refresh(false)};
 const togglePlay=()=>{playing=!playing;$('#pp').textContent=playing?'⏸':'▶'};
+const restart=()=>{t=0;if(!playing)togglePlay()};
+async function dupSel(){const src=sels();if(!src.length)return;const out=[];
+ try{for(const L of src){const N=L.type==='img'?await buildImg(L.name,L.src.u):await buildSpine(L.name,L.src.j,L.src.a,L.src.p);
+   Object.assign(N,{x:L.x+30/cam.z,y:L.y+30/cam.z,scale:L.scale,vis:L.vis,locked:false});
+   if(L.type==='spine'){Object.assign(N,{anim:L.anim,loop:L.loop,seq:JSON.parse(JSON.stringify(L.seq)),useSeq:L.useSeq,skin:L.skin,pma:L.pma,tint:L.tint});setPma(N)}
+   out.push([L,N])}
+  out.forEach(([L,N])=>layers.splice(layers.indexOf(L)+1,0,N));selS=new Set(out.map(o=>o[1].id));sel=out[out.length-1][1].id;anchor=sel;refresh();toast('Đã nhân đôi '+out.length+' layer')}
+ catch(e){toast('Lỗi nhân đôi: '+e.message)}}
 $('#sl').oninput=e=>t=+e.target.value;
-$('#pp').onclick=togglePlay;$('#rs').onclick=()=>{t=0};
+$('#pp').onclick=togglePlay;$('#rs').onclick=restart;
 $('#lp').onclick=()=>{loop=!loop;$('#lp').classList.toggle('on',loop)};
 addEventListener('keydown',e=>{const el=e.target,txt=el.tagName==='INPUT'&&['text','number'].includes(el.type);
  if(txt||el.tagName==='SELECT')return;
  if(e.code==='Space'){e.preventDefault();if(el.blur)el.blur();togglePlay()}
  else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();go(e.shiftKey?hi+1:hi-1)}
  else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='y'){e.preventDefault();go(hi+1)}
+ else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='d'){e.preventDefault();dupSel()}
+ else if(!e.ctrlKey&&!e.metaKey&&!e.altKey&&e.key.toLowerCase()==='d'){restart()}
  else if(e.key==='Delete'||e.key==='Backspace'){if(selS.size){e.preventDefault();layers=layers.filter(l=>!selS.has(l.id));selS=new Set();refresh()}}});
 // canvas: select / move (left), pan (middle), zoom (wheel), scale (alt+wheel)
 let drag=null,wt=0;
@@ -319,15 +393,17 @@ cv.onwheel=e=>{e.preventDefault();const d=e.deltaY||e.deltaX,f=d<0?1.1:1/1.1;
  cam.x=mx-W/2-(mx-W/2-cam.x)*k;cam.y=my-H/2-(my-H/2-cam.y)*k;cam.z=nz};
 // record
 function startRec(){
- if(!window.MediaRecorder)return toast('Trình duyệt không hỗ trợ record');
+ if(!window.MediaRecorder&&$('#fm').value!=='gif')return toast('Trình duyệt không hỗ trợ record');
  const f=$('#fm').value,ty=f==='mp4'?['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm']:['video/webm;codecs=vp9','video/webm'],mt=ty.find(x=>MediaRecorder.isTypeSupported(x));
  ensureGc();rc=document.createElement('canvas');rc.width=Math.max(2,fr.w&~1);recBar=$('#tl').checked?Math.max(32,Math.round(fr.h*.05)&~1):0;rc.height=Math.max(2,fr.h&~1)+recBar;rcx=rc.getContext('2d');
+ if(f==='gif'){const sc=Math.min(1,Math.sqrt(GIF_MAXPX/(rc.width*rc.height))),gw=Math.max(2,Math.round(rc.width*sc)),gh=Math.max(2,Math.round(rc.height*sc)),gs=document.createElement('canvas');gs.width=gw;gs.height=gh;
+  const gx=gs.getContext('2d',{willReadFrequently:true});gx.imageSmoothingQuality='high';gifRec={w:gw,h:gh,cx:gx,frames:[],bytes:0,hist:new Uint32Array(32768),sum:new Float64Array(98304)};t=0;playing=true;$('#pp').textContent='⏸';recording=true;$('#rec').textContent='■ Stop';$('#rec').classList.add('rec');return}
  const ch=[];rec=new MediaRecorder(rc.captureStream(FPS),{mimeType:mt,videoBitsPerSecond:12e6});
  rec.ondataavailable=e=>e.data.size&&ch.push(e.data);
  rec.onstop=async()=>{const ext=mt.includes('webm')?'webm':'mp4';
   if(await dl(new Blob(ch,{type:mt}),'spine-anim.'+ext))toast(ext!==f?'Trình duyệt chưa quay được mp4 nên xuất webm.':'Đã xuất spine-anim.'+ext)};
  t=0;playing=true;$('#pp').textContent='⏸';rec.start();recording=true;$('#rec').textContent='■ Stop';$('#rec').classList.add('rec')}
-function stopRec(){if(rec&&rec.state!=='inactive')rec.stop();recording=false;rcx=null;$('#rec').textContent='● Record';$('#rec').classList.remove('rec')}
+function stopRec(){if(gifRec){const g=gifRec;gifRec=null;finishGif(g)}if(rec&&rec.state!=='inactive'&&rec.state!=='inactive')rec.stop();recording=false;rcx=null;$('#rec').textContent='● Record';$('#rec').classList.remove('rec')}
 $('#rec').onclick=()=>recording?stopRec():startRec();
 [['rzL','--lw',1],['rzR','--rw',-1]].forEach(([id,v,sg])=>{const h=$('#'+id);let st=null;
  h.onpointerdown=e=>{st={x:e.clientX,w:h.parentElement.getBoundingClientRect().width};h.setPointerCapture(e.pointerId);h.classList.add('drag');e.preventDefault()};
