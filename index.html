@@ -37,7 +37,7 @@ select{background:var(--bt);color:var(--tx);border:1px solid #555;border-radius:
 .chip input{width:42px;background:#3b3b3b;color:var(--tx);border:1px solid var(--ln);border-radius:3px}
 #toast{position:fixed;top:10px;left:50%;transform:translateX(-50%);background:#000d;padding:8px 14px;border-radius:6px;display:none;z-index:9;max-width:80vw}
 #drop{position:fixed;inset:0;background:#2d8fd533;border:3px dashed var(--ac);display:none;z-index:8;align-items:center;justify-content:center;font-size:22px;pointer-events:none}
-#l1.on{display:flex;flex-direction:column}#layers{flex:1;overflow:auto;min-height:0}
+#l1.on{display:flex;flex-direction:column}#layers{flex:1;overflow:auto;min-height:0;position:relative;padding-bottom:40px}
 .bgrow{display:flex;justify-content:space-between;align-items:center;padding:8px 4px 2px;border-top:1px solid #444}.bgrow input{width:70px;height:26px}
 .it .eye{padding:0 5px;margin-right:2px}.it.hid span{opacity:.45}
 #fr{position:absolute;border:2px solid #e5303a;box-shadow:0 0 0 9999px #0000003a;pointer-events:none;z-index:2}
@@ -57,7 +57,7 @@ select{background:var(--bt);color:var(--tx);border:1px solid #555;border-radius:
 <aside id="L">
  <div class="rz" id="rzL" title="Kéo để đổi độ rộng"></div>
  <div class="tabs"><button class="on" data-t="l1">Layers</button></div>
- <div class="pg on" id="l1"><div id="layers"></div><div class="hint">Kéo thả <b>.json + .atlas + .png</b> (hoặc file scene đã save) vào trang. Kéo thả ảnh để thêm ảnh nền (nằm dưới cùng). Kéo layer để đổi thứ tự. Click khung để chọn, kéo chuột trái để dời, chuột giữa để pan, lăn chuột để zoom cả khung, Alt+lăn chuột để scale layer đang chọn. Ctrl/Shift+click chọn nhiều, Delete để xoá. Space: play/pause. Ctrl+Z / Ctrl+Shift+Z: undo/redo.</div><div class="bgrow">Màu nền <input type="color" id="bgc" value="#6b6b6b"></div></div>
+ <div class="pg on" id="l1"><div id="layers"></div><div class="hint">Kéo thả <b>.json + .atlas + .png</b> (hoặc file scene đã save) vào trang. Kéo thả ảnh để thêm ảnh nền (nằm dưới cùng). Kéo layer để đổi thứ tự. Click khung để chọn, kéo chuột trái để dời, chuột giữa để pan, lăn chuột để zoom cả khung, Alt+lăn chuột để scale layer đang chọn. Ctrl/Shift+click chọn nhiều, kéo vùng trống trong danh sách layer để quét chọn, Delete để xoá. H: ẩn/hiện layer đang chọn. Alt+click 👁: chỉ hiện layer đó (Alt+click lần nữa để hiện lại tất cả). D: restart. Space: play/pause. Ctrl+Z / Ctrl+Shift+Z: undo/redo.</div><div class="bgrow">Màu nền <input type="color" id="bgc" value="#6b6b6b"></div></div>
 </aside>
 <div id="C"><canvas id="cv"></canvas><div id="fr"></div></div>
 <aside id="R">
@@ -220,10 +220,10 @@ $('#save').onclick=async()=>{
 function refresh(c=true){norm();
  const box=$('#layers');box.innerHTML='';
  [...layers].reverse().forEach(L=>{const d=document.createElement('div');d.className='it'+(selS.has(L.id)?' on':'');d.draggable=true;
-  d.classList.toggle('hid',L.vis===false);d.innerHTML=`<button class="b eye" data-k="eye" title="Ẩn/hiện">${L.vis===false?'🚫':'👁'}</button><button class="b eye lk${L.locked?' on':''}" data-k="lock" title="${L.locked?'Đang khoá – bấm để mở khoá':'Bấm để khoá'}">${L.locked?'🔒':'🔓'}</button><span style="flex:1">${L.type==='img'?'🖼 ':'🦴 '}${L.name}</span><button class="b" data-k="x" style="padding:0 6px">×</button>`;
+  d.dataset.id=L.id;d.classList.toggle('hid',L.vis===false);d.innerHTML=`<button class="b eye" data-k="eye" title="Ẩn/hiện (H) • Alt+click: chỉ hiện layer này">${L.vis===false?'🚫':'👁'}</button><button class="b eye lk${L.locked?' on':''}" data-k="lock" title="${L.locked?'Đang khoá – bấm để mở khoá':'Bấm để khoá'}">${L.locked?'🔒':'🔓'}</button><span style="flex:1">${L.type==='img'?'🖼 ':'🦴 '}${L.name}</span><button class="b" data-k="x" style="padding:0 6px">×</button>`;
   d.onclick=e=>{const k=e.target.dataset.k;
    if(k==='x'){const del=selS.has(L.id)?new Set(selS):new Set([L.id]);layers=layers.filter(x=>!del.has(x.id));del.forEach(i=>selS.delete(i))}
-   else if(k==='eye'){const v=L.vis===false;(selS.has(L.id)?sels():[L]).forEach(l=>l.vis=v)}
+   else if(k==='eye'){if(e.altKey){const keep=selS.has(L.id)?selS:new Set([L.id]),oth=layers.filter(l=>!keep.has(l.id)),solo=oth.every(l=>l.vis===false)&&layers.filter(l=>keep.has(l.id)).every(l=>l.vis!==false);layers.forEach(l=>l.vis=solo?true:keep.has(l.id))}else{const v=L.vis===false;(selS.has(L.id)?sels():[L]).forEach(l=>l.vis=v)}}
    else if(k==='lock'){const v=!L.locked;(selS.has(L.id)?sels():[L]).forEach(l=>l.locked=v)}
    else if(e.shiftKey&&anchor!=null){const dp=[...layers].reverse().map(l=>l.id),a=dp.indexOf(anchor),b=dp.indexOf(L.id);if(a<0){selS=new Set([L.id]);anchor=L.id}else selS=new Set(dp.slice(Math.min(a,b),Math.max(a,b)+1));sel=L.id}
    else if(e.ctrlKey||e.metaKey){selS.has(L.id)?selS.delete(L.id):selS.add(L.id);sel=L.id;anchor=L.id}
@@ -396,6 +396,7 @@ addEventListener('keydown',e=>{const el=e.target,txt=el.tagName==='INPUT'&&['tex
  else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='y'){e.preventDefault();go(hi+1)}
  else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='d'){e.preventDefault();dupSel()}
  else if(!e.ctrlKey&&!e.metaKey&&!e.altKey&&e.key.toLowerCase()==='d'){restart()}
+ else if(!e.ctrlKey&&!e.metaKey&&!e.altKey&&e.key.toLowerCase()==='h'){const ls=sels();if(ls.length){const v=ls.every(l=>l.vis===false);ls.forEach(l=>l.vis=v);refresh()}}
  else if(e.key==='Delete'||e.key==='Backspace'){if(selS.size){e.preventDefault();layers=layers.filter(l=>!selS.has(l.id));selS=new Set();refresh()}}});
 // canvas: select / move (left), pan (middle), zoom (wheel), scale (alt+wheel)
 let drag=null,wt=0;
@@ -439,6 +440,19 @@ async function startRec(){
  t=0;playing=true;$('#pp').textContent='⏸';rec.start();recording=true;$('#rec').textContent='■ Stop';$('#rec').classList.add('rec')}
 function stopRec(){if(vidRec){const v=vidRec;vidRec=null;finishVid(v)}if(gifRec){const g=gifRec;gifRec=null;finishGif(g)}if(rec&&rec.state!=='inactive'&&rec.state!=='inactive')rec.stop();recording=false;rcx=null;$('#rec').textContent='● Record';$('#rec').classList.remove('rec')}
 $('#rec').onclick=()=>recording?stopRec():startRec();
+(()=>{const box=$('#layers');let mq=null,st=null,base=null;
+ const pos=e=>{const r=box.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top+box.scrollTop]};
+ box.addEventListener('pointerdown',e=>{if(e.target!==box||e.button!==0)return;e.preventDefault();const[x,y]=pos(e);
+  base=(e.ctrlKey||e.metaKey||e.shiftKey)?new Set(selS):new Set();st={x,y,moved:false};box.setPointerCapture(e.pointerId)});
+ box.addEventListener('pointermove',e=>{if(!st)return;const[x,y]=pos(e);if(!st.moved&&Math.abs(x-st.x)+Math.abs(y-st.y)<4)return;st.moved=true;
+  if(!mq){mq=document.createElement('div');mq.style.cssText='position:absolute;border:1px solid #2d8fd5;background:#2d8fd533;pointer-events:none;z-index:3';box.appendChild(mq)}
+  const x0=Math.min(st.x,x),y0=Math.min(st.y,y),x1=Math.max(st.x,x),y1=Math.max(st.y,y);
+  Object.assign(mq.style,{left:x0+'px',top:y0+'px',width:(x1-x0)+'px',height:(y1-y0)+'px'});
+  const ids=new Set(base);box.querySelectorAll('.it').forEach(d=>{if(d.offsetTop<y1&&d.offsetTop+d.offsetHeight>y0)ids.add(+d.dataset.id)});
+  selS=ids;box.querySelectorAll('.it').forEach(d=>d.classList.toggle('on',selS.has(+d.dataset.id)))});
+ box.addEventListener('pointerup',e=>{if(!st)return;const moved=st.moved;st=null;if(mq){mq.remove();mq=null}
+  if(!moved&&!(e.ctrlKey||e.metaKey||e.shiftKey))selS=new Set();
+  const a=[...selS];if(a.length){sel=a[a.length-1];anchor=sel}refresh()})})();
 [['rzL','--lw',1],['rzR','--rw',-1]].forEach(([id,v,sg])=>{const h=$('#'+id);let st=null;
  h.onpointerdown=e=>{st={x:e.clientX,w:h.parentElement.getBoundingClientRect().width};h.setPointerCapture(e.pointerId);h.classList.add('drag');e.preventDefault()};
  h.onpointermove=e=>{if(!st)return;document.body.style.setProperty(v,Math.min(520,Math.max(140,st.w+sg*(e.clientX-st.x)))+'px')};
