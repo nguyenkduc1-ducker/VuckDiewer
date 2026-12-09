@@ -91,6 +91,37 @@ PIXI.spine.settings.GLOBAL_AUTO_UPDATE=false;
 const gc=document.createElement('canvas');gc.width=W;gc.height=H;
 const rnd=new PIXI.Renderer({view:gc,width:W,height:H,backgroundAlpha:0,antialias:true,preserveDrawingBuffer:true}),stage=new PIXI.Container();
 const RT={'3.7':PIXI.spine37,'3.8':PIXI.spine38,'4.0':PIXI.spine41,'4.1':PIXI.spine41};
+// pixi-spine 4.0.6 bug: PathConstraint.update() in the 3.7 / 3.8 runtimes has a duplicated `if (tangents)` so Chain / ChainScale constraints never rotate bones toward the next path point (bones stay horizontal -> zig-zag trails). Same algorithm as the official runtime, typo fixed.
+function fixPathConstraint(rt){const PC=rt&&rt.PathConstraint,PA=rt&&rt.PathAttachment;if(!PC||!PA||PC.__fixed)return;PC.__fixed=true;
+ const U=PIXI.spine.Utils,MU=PIXI.spine.MathUtils;
+ PC.prototype.update=function(){
+  const attachment=this.target.getAttachment();if(!(attachment instanceof PA))return;
+  const rotateMix=this.rotateMix,translateMix=this.translateMix,translate=translateMix>0,rotate=rotateMix>0;if(!translate&&!rotate)return;
+  const data=this.data,spacingMode=data.spacingMode,lengthSpacing=spacingMode==0,rotateMode=data.rotateMode,tangents=rotateMode==0,scale=rotateMode==2;
+  const boneCount=this.bones.length,spacesCount=tangents?boneCount:boneCount+1,bones=this.bones,spaces=U.setArraySize(this.spaces,spacesCount);let lengths=null;const spacing=this.spacing;
+  if(scale||lengthSpacing){if(scale)lengths=U.setArraySize(this.lengths,boneCount);
+   for(let i=0,n=spacesCount-1;i<n;){const bone=bones[i],setupLength=bone.data.length;
+    if(setupLength<PC.epsilon){if(scale)lengths[i]=0;spaces[++i]=0}
+    else{const x=setupLength*bone.matrix.a,y=setupLength*bone.matrix.b,length=Math.sqrt(x*x+y*y);if(scale)lengths[i]=length;spaces[++i]=spacingMode==2?spacing:(lengthSpacing?setupLength+spacing:spacing)*length/setupLength}}} // percent spacing is NOT scaled by the bone's world scale (matches the Spine editor)
+  else{for(let i=1;i<spacesCount;i++)spaces[i]=spacing}
+  const positions=this.computeWorldPositions(attachment,spacesCount,tangents,data.positionMode==1,spacingMode==2);
+  let boneX=positions[0],boneY=positions[1],offsetRotation=data.offsetRotation,tip=false;
+  if(offsetRotation==0)tip=rotateMode==1;else{tip=false;const p=this.target.bone.matrix;offsetRotation*=p.a*p.d-p.b*p.c>0?MU.degRad:-MU.degRad}
+  for(let i=0,p=3;i<boneCount;i++,p+=3){const bone=bones[i],mat=bone.matrix;
+   mat.tx+=(boneX-mat.tx)*translateMix;mat.ty+=(boneY-mat.ty)*translateMix;
+   const x=positions[p],y=positions[p+1],dx=x-boneX,dy=y-boneY;
+   if(scale){const length=lengths[i];if(length!=0){const s=(Math.sqrt(dx*dx+dy*dy)/length-1)*rotateMix+1;mat.a*=s;mat.b*=s}}
+   boneX=x;boneY=y;
+   if(rotate){const a=mat.a,b=mat.c,c=mat.b,d=mat.d;let r=0,cos=0,sin=0;
+    if(tangents)r=positions[p-1];else if(spaces[i+1]==0)r=positions[p+2];else r=Math.atan2(dy,dx);
+    r-=Math.atan2(c,a);
+    if(tip){cos=Math.cos(r);sin=Math.sin(r);const length=bone.data.length;boneX+=(length*(cos*a-sin*c)-dx)*rotateMix;boneY+=(length*(sin*a+cos*c)-dy)*rotateMix}else{r+=offsetRotation}
+    if(r>MU.PI)r-=MU.PI2;else if(r<-MU.PI)r+=MU.PI2;
+    r*=rotateMix;cos=Math.cos(r);sin=Math.sin(r);
+    mat.a=cos*a-sin*c;mat.c=cos*b-sin*d;mat.b=sin*a+cos*c;mat.d=sin*b+cos*d}
+   bone.appliedValid=false}}}
+try{fixPathConstraint(PIXI.spine37);fixPathConstraint(PIXI.spine38)}catch(e){console.error('path fix',e)}
+
 let layers=[],sel=null,selS=new Set(),anchor=null,cam={x:0,y:0,z:1},t=0,playing=true,loop=true,bgColor='#6b6b6b',recording=false,rec=null,uid=0;
 const pool=new Map();
 const toast=(m,ms=4000)=>{const e=$('#toast');e.textContent=m;e.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>e.style.display='none',ms)};
@@ -157,7 +188,9 @@ async function buildSpine(name,jtext,atext,pngs){
  let k=0;
  const atlas=await new Promise((ok,no)=>new PIXI.spine.TextureAtlas(atext,(pn,cb)=>{const f=imgs.find(x=>x.n.toLowerCase()===pn.toLowerCase())||imgs[k]||imgs[0];k++;cb(PIXI.BaseTexture.from(f.img))},r=>r?ok(r):no(Error('Atlas lỗi'))));
  const data=new rt.SkeletonJson(new rt.AtlasAttachmentLoader(atlas)).readSkeletonData(obj);
- const sp=new PIXI.spine.Spine(data);sp.autoUpdate=false;const sk=sp.skeleton;
+ const sp=new PIXI.spine.Spine(data);sp.autoUpdate=false;
+ // pixi-spine builds its own Skeleton class, which is not the same class as the attachments parsed by the versioned runtime -> path constraints (instanceof PathAttachment) were silently ignored. Use the runtime's own Skeleton/AnimationState.
+ sp.skeleton=new rt.Skeleton(data);sp.state=new rt.AnimationState(new rt.AnimationStateData(data));const sk=sp.skeleton;
  const L={id:++uid,type:'spine',vis:true,name,sp,sk,data,bts:atlas.pages.map(p=>p.baseTexture),src:{j:jtext,a:atext,p:pngs},x:0,y:0,scale:1,anim:data.animations[0]&&data.animations[0].name,loop:false,seq:[],useSeq:false,pma:false,skin:data.defaultSkin&&data.defaultSkin.name};
  sk.setToSetupPose();sp.update(0);const b=sp.getLocalBounds();
  L.scale=1;L.cx=b.x+b.width/2;L.cy=b.y+b.height/2;L.bw=b.width;L.bh=b.height;L.hasDark=data.slots.some(x=>x.darkColor);L.lb={x:b.x,y:b.y,w:b.width,h:b.height};
