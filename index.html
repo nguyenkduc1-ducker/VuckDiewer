@@ -188,6 +188,8 @@ async function buildSpine(name,jtext,atext,pngs){
  let k=0;
  const atlas=await new Promise((ok,no)=>new PIXI.spine.TextureAtlas(atext,(pn,cb)=>{const f=imgs.find(x=>x.n.toLowerCase()===pn.toLowerCase())||imgs[k]||imgs[0];k++;cb(PIXI.BaseTexture.from(f.img))},r=>r?ok(r):no(Error('Atlas lỗi'))));
  const data=new rt.SkeletonJson(new rt.AtlasAttachmentLoader(atlas)).readSkeletonData(obj);
+ // pixi-spine's 3.7 JSON reader forgets the IK 'compress' / 'stretch' / 'uniform' flags (squash & stretch never worked)
+ if(rt===PIXI.spine37&&obj.ik)obj.ik.forEach(c=>{const d=data.ikConstraints.find(x=>x.name===c.name);if(d){d.compress=!!c.compress;d.stretch=!!c.stretch;d.uniform=!!c.uniform}});
  const sp=new PIXI.spine.Spine(data);sp.autoUpdate=false;
  // pixi-spine builds its own Skeleton class, which is not the same class as the attachments parsed by the versioned runtime -> path constraints (instanceof PathAttachment) were silently ignored. Use the runtime's own Skeleton/AnimationState.
  sp.skeleton=new rt.Skeleton(data);sp.state=new rt.AnimationState(new rt.AnimationStateData(data));const sk=sp.skeleton;
