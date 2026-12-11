@@ -194,7 +194,13 @@ async function buildSpine(name,jtext,atext,pngs){
  // pixi-spine builds its own Skeleton class, which is not the same class as the attachments parsed by the versioned runtime -> path constraints (instanceof PathAttachment) were silently ignored. Use the runtime's own Skeleton/AnimationState.
  sp.skeleton=new rt.Skeleton(data);sp.state=new rt.AnimationState(new rt.AnimationStateData(data));const sk=sp.skeleton;
  const L={id:++uid,type:'spine',vis:true,name,sp,sk,data,bts:atlas.pages.map(p=>p.baseTexture),src:{j:jtext,a:atext,p:pngs},x:0,y:0,scale:1,anim:data.animations[0]&&data.animations[0].name,loop:false,seq:[],useSeq:false,pma:false,skin:data.defaultSkin&&data.defaultSkin.name};
- sk.setToSetupPose();sp.update(0);const b=sp.getLocalBounds();
+ sk.setToSetupPose();sp.update(0);let b=sp.getLocalBounds();
+ if(!(b.width>0&&b.height>0)){ // nothing attached in setup pose -> sample the animations
+  let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+  for(const an of data.animations)for(let i=0;i<=12;i++){sk.setToSetupPose();an.apply(sk,-1,an.duration*i/12,false,[],1,0,0);sk.updateWorldTransform();sp.update(0);const r=sp.getLocalBounds();
+   if(r.width>0&&r.height>0){x0=Math.min(x0,r.x);y0=Math.min(y0,r.y);x1=Math.max(x1,r.x+r.width);y1=Math.max(y1,r.y+r.height)}}
+  b=x1>x0&&y1>y0?{x:x0,y:y0,width:x1-x0,height:y1-y0}:{x:-50,y:-50,width:100,height:100};
+  sk.setToSetupPose();sp.update(0)}
  L.scale=1;L.cx=b.x+b.width/2;L.cy=b.y+b.height/2;L.bw=b.width;L.bh=b.height;L.hasDark=data.slots.some(x=>x.darkColor);L.lb={x:b.x,y:b.y,w:b.width,h:b.height};
  pool.set(L.id,L);toast(`Đã tải ${name} (Spine ${ver}, runtime ${ver.slice(0,3)})`);return L}
 let g42=null,ctx42=null,r42=null;
@@ -209,17 +215,31 @@ async function buildSpine42(name,jtext,atext,pngs,obj){
  const data=new spine.SkeletonJson(new spine.AtlasAttachmentLoader(atlas)).readSkeletonData(obj);
  const sk=new spine.Skeleton(data);sk.setToSetupPose();sk.updateWorldTransform(spine.Physics.pose);
  const o=new spine.Vector2(),z=new spine.Vector2();sk.getBounds(o,z,[]);
+ if(!(isFinite(o.x)&&isFinite(z.x)&&z.x>0&&z.y>0)){ // nothing attached in setup pose -> sample the animations
+  let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+  for(const an of data.animations)for(let i=0;i<=12;i++){sk.setToSetupPose();an.apply(sk,-1,an.duration*i/12,false,[],1,0,0);sk.updateWorldTransform(spine.Physics.pose);const o2=new spine.Vector2(),z2=new spine.Vector2();sk.getBounds(o2,z2,[]);
+   if(isFinite(o2.x)&&isFinite(z2.x)&&z2.x>0&&z2.y>0){x0=Math.min(x0,o2.x);y0=Math.min(y0,o2.y);x1=Math.max(x1,o2.x+z2.x);y1=Math.max(y1,o2.y+z2.y)}}
+  if(x1>x0&&y1>y0){o.x=x0;o.y=y0;z.x=x1-x0;z.y=y1-y0}else{o.x=-50;o.y=-50;z.x=100;z.y=100}
+  sk.setToSetupPose();sk.updateWorldTransform(spine.Physics.pose)}
  const L={id:++uid,type:'spine',eng:42,vis:true,name,sk,data,src:{j:jtext,a:atext,p:pngs},x:0,y:0,scale:1,anim:data.animations[0]&&data.animations[0].name,loop:false,seq:[],useSeq:false,pma:atlas.pages.some(p=>p.pma),skin:data.defaultSkin&&data.defaultSkin.name,hasDark:data.slots.some(x=>x.darkColor)};
  L.cx=o.x+z.x/2;L.cy=-(o.y+z.y/2);L.bw=z.x;L.bh=z.y;L.lb={x:o.x,y:-(o.y+z.y),w:z.x,h:z.y};
  pool.set(L.id,L);toast(`Đã tải ${name} (Spine ${obj.skeleton.spine}, runtime 4.2)`);return L}
+const BLEND_OPS=['source-over','lighter','multiply','screen'];
+function blendRuns(order,ok){const runs=[];for(const s of order){if(!ok(s))continue;const bm=s.data.blendMode,l=runs[runs.length-1];if(l&&l.bm===bm)l.slots.push(s);else runs.push({bm,slots:[s]})}return runs}
 function draw42(L,ctx,w,h,px,py,q){const sk=L.sk,P=spine.Physics.pose;
  if(g42.width!==gc.width||g42.height!==gc.height){g42.width=gc.width;g42.height=gc.height}
  pose(L,t);if(L.hid)return;
- if(ctx===c2){sk.scaleX=sk.scaleY=1;sk.x=sk.y=0;sk.updateWorldTransform(P);const o=new spine.Vector2(),z=new spine.Vector2();sk.getBounds(o,z,[]);L.lb={x:o.x,y:-(o.y+z.y),w:z.x,h:z.y}}
+ if(ctx===c2){sk.scaleX=sk.scaleY=1;sk.x=sk.y=0;sk.updateWorldTransform(P);const o=new spine.Vector2(),z=new spine.Vector2();sk.getBounds(o,z,[]);if(isFinite(o.x)&&isFinite(z.x)&&z.x>0&&z.y>0)L.lb={x:o.x,y:-(o.y+z.y),w:z.x,h:z.y}}
  sk.scaleX=sk.scaleY=q;sk.x=px-L.cx*q;sk.y=g42.height-py+L.cy*q;sk.updateWorldTransform(P);
- const gl=ctx42.gl,oc=r42.camera;gl.viewport(0,0,g42.width,g42.height);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
- oc.position.x=g42.width/2;oc.position.y=g42.height/2;oc.setViewport(g42.width,g42.height);oc.update();
- r42.begin();r42.drawSkeleton(sk,!!L.pma);r42.end();ctx.drawImage(g42,0,0,w,h,0,0,w,h)}
+ const gl=ctx42.gl,oc=r42.camera;oc.position.x=g42.width/2;oc.position.y=g42.height/2;oc.setViewport(g42.width,g42.height);oc.update();
+ // slots are drawn in runs of the same blend mode; each run is composited onto the scene with the matching canvas operation (additive = 'lighter'...)
+ for(const run of blendRuns(sk.drawOrder,s=>s.getAttachment()&&s.bone.active)){
+  const keep=new Set(run.slots),saved=[];for(const s of sk.slots)if(!keep.has(s)){saved.push([s,s.color.a]);s.color.a=0}
+  const fb=run.bm>1?run.slots.map(s=>s.data.blendMode):null;if(fb)run.slots.forEach(s=>s.data.blendMode=0);
+  gl.viewport(0,0,g42.width,g42.height);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
+  r42.begin();r42.drawSkeleton(sk,!!L.pma);r42.end();
+  if(fb)run.slots.forEach((s,i)=>s.data.blendMode=fb[i]);for(const [s,a] of saved)s.color.a=a;
+  ctx.globalCompositeOperation=BLEND_OPS[run.bm]||'source-over';ctx.drawImage(g42,0,0,w,h,0,0,w,h);ctx.globalCompositeOperation='source-over'}}
 async function buildImg(name,u){const img=await ld(u);const L={id:++uid,type:'img',vis:true,name,img,src:{u},x:0,y:0,scale:Math.max(W/img.width,H/img.height)};pool.set(L.id,L);return L}
 async function loadScene(o){
  const out=[];for(const s of o.ls){const L=s.type==='img'?await buildImg(s.name,s.src.u):await buildSpine(s.name,s.src.j,s.src.a,s.src.p);
@@ -333,8 +353,15 @@ function draw(ctx,w,h,ox,oy){
   if(L.type==='img'){const iw=L.img.width*q,ih=L.img.height*q;ctx.drawImage(L.img,px-iw/2,py-ih/2,iw,ih);continue}
   if(L.eng){draw42(L,ctx,w,h,px,py,q);continue}
   pose(L,t);if(L.hid)continue;const sp=L.sp;sp.scale.set(q);sp.position.set(px-L.cx*q,py-L.cy*q);
-  sp.update(0);applyTint(L);if(ctx===c2){const b=sp.getLocalBounds();L.lb={x:b.x,y:b.y,w:b.width,h:b.height}}
-  stage.removeChildren();stage.addChild(sp);rnd.render(stage);ctx.drawImage(gc,0,0,w,h,0,0,w,h)}}
+  sp.update(0);applyTint(L);if(ctx===c2){const b=sp.getLocalBounds();if(b.width>0&&b.height>0)L.lb={x:b.x,y:b.y,w:b.width,h:b.height}}
+  stage.removeChildren();stage.addChild(sp);
+  const cs=sp.slotContainers;
+  for(const run of blendRuns(sk.drawOrder,s=>s.getAttachment()&&cs[s.data.index]&&cs[s.data.index].visible)){
+   const keep=new Set(run.slots.map(s=>s.data.index)),saved=[];
+   sk.slots.forEach((s,i)=>{const c=cs[i];if(c&&c.visible&&!keep.has(i)){saved.push(c);c.visible=false}});
+   if(run.bm>1)run.slots.forEach(s=>{const c=cs[s.data.index];c.children.forEach(ch=>ch.blendMode=0);if(c.filters&&c.filters[0])c.filters[0].blendMode=0});
+   rnd.render(stage);for(const c of saved)c.visible=true;
+   ctx.globalCompositeOperation=BLEND_OPS[run.bm]||'source-over';ctx.drawImage(gc,0,0,w,h,0,0,w,h);ctx.globalCompositeOperation='source-over'}}}
 // transport
 let last=performance.now();
 let hold=false,recBar=0,gifRec=null,vidRec=null;const GIF_FPS=30,GIF_MAXPX=1000000,MP4_FPS=60,MP4_BPP=.35; // mp4: H.264 VBR, 60 fps, ~0.35 bit/pixel/frame (≈43 Mbps at 1080p60)
