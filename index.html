@@ -179,9 +179,14 @@ const rd=(f,m)=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r
 const ld=u=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=u});
 function pageNames(t){const L=t.split(/\r?\n/),o=[];for(let i=0;i<L.length-1;i++){const a=L[i].trim();if(a&&!a.includes(':')&&/^(size|format|filter|repeat|pma|scale)\s*:/i.test(L[i+1].trim()))o.push(a)}return o}
 const base=n=>n.replace(/\.(json|atlas|txt|png)$/i,'').replace(/\.atlas$/i,'');
+// Loader: the version written in the JSON decides which engine / runtime is used.
 async function buildSpine(name,jtext,atext,pngs){
- const obj=JSON.parse(jtext),ver=(obj.skeleton&&obj.skeleton.spine)||'4.1',rt=RT[ver.slice(0,3)];
- if(ver.slice(0,3)==='4.2')return buildSpine42(name,jtext,atext,pngs,obj);
+ const obj=JSON.parse(jtext),ver=(obj.skeleton&&obj.skeleton.spine)||'4.1';
+ if(ver.slice(0,3)==='4.2')return buildSpine42(name,jtext,atext,pngs,obj);          // Engine42   (official spine-webgl 4.2)
+ return buildSpinePixi(name,jtext,atext,pngs,obj,ver)}                                // EnginePixi (pixi-spine runtimes 3.7 / 3.8 / 4.0 / 4.1)
+// ---------- ENGINE A loader: Spine 3.7 / 3.8 / 4.0 / 4.1 ----------
+async function buildSpinePixi(name,jtext,atext,pngs,obj,ver){
+ const rt=RT[ver.slice(0,3)];
  if(!rt)throw Error('Chưa hỗ trợ Spine '+ver);
  if(!pngs.length)throw Error('Thiếu file .png');
  const imgs=await Promise.all(pngs.map(async p=>({n:p.n,img:await ld(p.u)})));
@@ -193,7 +198,7 @@ async function buildSpine(name,jtext,atext,pngs){
  const sp=new PIXI.spine.Spine(data);sp.autoUpdate=false;
  // pixi-spine builds its own Skeleton class, which is not the same class as the attachments parsed by the versioned runtime -> path constraints (instanceof PathAttachment) were silently ignored. Use the runtime's own Skeleton/AnimationState.
  sp.skeleton=new rt.Skeleton(data);sp.state=new rt.AnimationState(new rt.AnimationStateData(data));const sk=sp.skeleton;
- const L={id:++uid,type:'spine',vis:true,name,sp,sk,data,bts:atlas.pages.map(p=>p.baseTexture),src:{j:jtext,a:atext,p:pngs},x:0,y:0,scale:1,anim:data.animations[0]&&data.animations[0].name,loop:false,seq:[],useSeq:false,pma:false,skin:data.defaultSkin&&data.defaultSkin.name};
+ const L={id:++uid,type:'spine',E:EnginePixi,vis:true,name,sp,sk,data,bts:atlas.pages.map(p=>p.baseTexture),src:{j:jtext,a:atext,p:pngs},x:0,y:0,scale:1,anim:data.animations[0]&&data.animations[0].name,loop:false,seq:[],useSeq:false,pma:false,skin:data.defaultSkin&&data.defaultSkin.name};
  sk.setToSetupPose();sp.update(0);let b=sp.getLocalBounds();
  if(!(b.width>0&&b.height>0)){ // nothing attached in setup pose -> sample the animations
   let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
@@ -221,14 +226,14 @@ async function buildSpine42(name,jtext,atext,pngs,obj){
    if(isFinite(o2.x)&&isFinite(z2.x)&&z2.x>0&&z2.y>0){x0=Math.min(x0,o2.x);y0=Math.min(y0,o2.y);x1=Math.max(x1,o2.x+z2.x);y1=Math.max(y1,o2.y+z2.y)}}
   if(x1>x0&&y1>y0){o.x=x0;o.y=y0;z.x=x1-x0;z.y=y1-y0}else{o.x=-50;o.y=-50;z.x=100;z.y=100}
   sk.setToSetupPose();sk.updateWorldTransform(spine.Physics.pose)}
- const L={id:++uid,type:'spine',eng:42,vis:true,name,sk,data,src:{j:jtext,a:atext,p:pngs},x:0,y:0,scale:1,anim:data.animations[0]&&data.animations[0].name,loop:false,seq:[],useSeq:false,pma:atlas.pages.some(p=>p.pma),skin:data.defaultSkin&&data.defaultSkin.name,hasDark:data.slots.some(x=>x.darkColor),hasPhys:data.physicsConstraints.length>0};
+ const L={id:++uid,type:'spine',E:Engine42,vis:true,name,sk,data,src:{j:jtext,a:atext,p:pngs},x:0,y:0,scale:1,anim:data.animations[0]&&data.animations[0].name,loop:false,seq:[],useSeq:false,pma:atlas.pages.some(p=>p.pma),skin:data.defaultSkin&&data.defaultSkin.name,hasDark:data.slots.some(x=>x.darkColor),hasPhys:data.physicsConstraints.length>0};
  L.cx=o.x+z.x/2;L.cy=-(o.y+z.y/2);L.bw=z.x;L.bh=z.y;L.lb={x:o.x,y:-(o.y+z.y),w:z.x,h:z.y};
  pool.set(L.id,L);toast(`Đã tải ${name} (Spine ${obj.skeleton.spine}, runtime 4.2)`);return L}
 const BLEND_OPS=['source-over','lighter','multiply','screen'];
 function blendRuns(order,ok){const runs=[];for(const s of order){if(!ok(s))continue;const bm=s.data.blendMode,l=runs[runs.length-1];if(l&&l.bm===bm)l.slots.push(s);else runs.push({bm,slots:[s]})}return runs}
 // Spine 4.2 live physics: simulate once per tick (the skeleton is placed exactly as on screen so dragging / zooming gives inertia like the editor); every redraw afterwards only poses with the stored simulation state.
 function stepPhysics(dt){
- for(const L of layers){if(!L.eng||!L.hasPhys)continue;
+ for(const L of layers){if(L.E!==Engine42||!L.hasPhys)continue;
   if(L.vis===false){L.phT=undefined;continue}
   const sk=L.sk,sig=L.useSeq+'|'+L.anim+'|'+L.skin+'|'+L.seq.length;
   if(g42.width!==gc.width||g42.height!==gc.height){g42.width=gc.width;g42.height=gc.height}
@@ -344,8 +349,16 @@ sq.ondrop=e=>{e.preventDefault();e.stopPropagation();sq.classList.remove('over')
 const idur=(L,i)=>i.a?(i.lim>0?i.lim:L.data.findAnimation(i.a).duration):i.d;
 const len=L=>{if(L.type!=='spine')return 0;if(L.useSeq&&L.seq.length)return L.seq.reduce((s,i)=>s+idur(L,i),0);const a=L.anim&&L.data.findAnimation(L.anim);return a?a.duration:0};
 const dur=()=>durSec()||Math.max(.1,...layers.filter(l=>l.vis!==false).map(len)); // hidden layers don't count toward the shared timeline
+// =====================================================================================================
+// ENGINES - every Spine version family runs on its OWN runtime and its OWN code path.
+//   EnginePixi : pixi-spine + @pixi-spine runtimes  -> Spine 3.7 / 3.8 / 4.0 / 4.1  (patched: path constraint, IK flags)
+//   Engine42   : official @esotericsoftware/spine-webgl -> Spine 4.2                  (live physics, tint black)
+// Shared code (layers, timeline, UI, recording) only talks to L.E.apply / L.E.finish / L.E.draw.
+// =====================================================================================================
+let PH_STEP=false;
+// ---------- ENGINE A : pixi-spine (3.7 / 3.8 / 4.0 / 4.1) ----------
 const TINT_FRAG='varying vec2 vTextureCoord;uniform sampler2D uSampler;uniform vec4 uLight;uniform vec3 uDark;void main(){vec4 c=texture2D(uSampler,vTextureCoord);gl_FragColor=vec4((c.a-c.rgb)*uDark+c.rgb*uLight.rgb,c.a*uLight.a);}';
-function applyTint(L){if(L.eng)return;const sp=L.sp,sk=L.sk;if(!L.tf)L.tf=[];
+function applyTint(L){const sp=L.sp,sk=L.sk;if(!L.tf)L.tf=[];
  sk.slots.forEach((sl,i)=>{const c=sp.slotContainers[i];if(!c)return;
   if(!(L.tint&&sl.darkColor)){if(c.filters)c.filters=null;return}
   let f=L.tf[i];if(!f)f=L.tf[i]=new PIXI.Filter(undefined,TINT_FRAG,{uLight:[1,1,1,1],uDark:[0,0,0]});
@@ -353,31 +366,41 @@ function applyTint(L){if(L.eng)return;const sp=L.sp,sk=L.sk;if(!L.tf)L.tf=[];
   f.uniforms.uLight=[lc.r*k.r*a,lc.g*k.g*a,lc.b*k.b*a,a];f.uniforms.uDark=[dc.r,dc.g,dc.b];
   f.blendMode=sl.data.blendMode;c.filters=[f];
   c.children.forEach(ch=>{ch.tint=0xffffff;ch.alpha=1;ch.blendMode=0})})}
-let PH_STEP=false;
-function pose(L,tt){L.hid=false;const sk=L.sk;sk.setToSetupPose();if(L.skin)sk.setSkinByName(L.skin);sk.setSlotsToSetupPose();
- const ap=(a,lt,lp)=>{let last=-1;
-  if(L.eng){if(PH_STEP){last=(L._la===a&&lt>=L._lt)?L._lt:-1;L._la=a;L._lt=lt}else last=lt} // physics-reset timelines must fire once per simulated step, not on every redraw
-  a.apply(sk,last,lt,lp,[],1,0,0)};
+function drawPixi(L,ctx,w,h,px,py,q){
+ pose(L,t);if(L.hid)return;
+ const sp=L.sp,sk=L.sk,cs=sp.slotContainers;sp.scale.set(q);sp.position.set(px-L.cx*q,py-L.cy*q);
+ sp.update(0);applyTint(L);if(ctx===c2){const b=sp.getLocalBounds();if(b.width>0&&b.height>0)L.lb={x:b.x,y:b.y,w:b.width,h:b.height}}
+ stage.removeChildren();stage.addChild(sp);
+ for(const run of blendRuns(sk.drawOrder,s=>s.getAttachment()&&cs[s.data.index]&&cs[s.data.index].visible)){
+  const keep=new Set(run.slots.map(s=>s.data.index)),saved=[];
+  sk.slots.forEach((s,i)=>{const c=cs[i];if(c&&c.visible&&!keep.has(i)){saved.push(c);c.visible=false}});
+  if(run.bm>1)run.slots.forEach(s=>{const c=cs[s.data.index];c.children.forEach(ch=>ch.blendMode=0);if(c.filters&&c.filters[0])c.filters[0].blendMode=0});
+  rnd.render(stage);for(const c of saved)c.visible=true;
+  ctx.globalCompositeOperation=BLEND_OPS[run.bm]||'source-over';ctx.drawImage(gc,0,0,w,h,0,0,w,h);ctx.globalCompositeOperation='source-over'}}
+const EnginePixi={id:'pixi',
+ apply(L,a,lt,lp){a.apply(L.sk,-1,lt,lp,[],1,0,0)},
+ finish(L){L.sk.updateWorldTransform()},
+ draw:drawPixi};
+// ---------- ENGINE B : official spine-webgl 4.2 (draw42 / stepPhysics / buildSpine42 are defined above) ----------
+const Engine42={id:'s42',
+ apply(L,a,lt,lp){let last; // physics-reset timelines must fire once per simulated step, not on every redraw
+  if(PH_STEP){last=(L._la===a&&lt>=L._lt)?L._lt:-1;L._la=a;L._lt=lt}else last=lt;
+  a.apply(L.sk,last,lt,lp,[],1,0,0)},
+ finish(L){L.sk.updateWorldTransform(spine.Physics.pose)},
+ draw:draw42};
+// ---------- shared: animation / sequence evaluation (engine specific parts are delegated to L.E) ----------
+function pose(L,tt){L.hid=false;const sk=L.sk,E=L.E;sk.setToSetupPose();if(L.skin)sk.setSkinByName(L.skin);sk.setSlotsToSetupPose();
+ const ap=(a,lt,lp)=>E.apply(L,a,lt,lp);
  if(L.useSeq&&L.seq.length){let s=0;for(let i=0;i<L.seq.length;i++){const it=L.seq[i],d=idur(L,it),last=i===L.seq.length-1;
    if(tt<s+d||last){if(it.a){const a=L.data.findAnimation(it.a),lt=Math.min(tt-s,d);if(lt<=a.duration)ap(a,lt,false)}else L.hid=true;break}s+=d}}
  else if(L.anim){const a=L.data.findAnimation(L.anim);if(a)ap(a,L.loop?tt:Math.min(tt,a.duration),L.loop)}
- sk.updateWorldTransform(L.eng?spine.Physics.pose:undefined)}
+ E.finish(L)}
 function draw(ctx,w,h,ox,oy){
  ctx.fillStyle=bgColor;ctx.fillRect(0,0,w,h);const z=cam.z;
  for(const L of layers){if(L.vis===false)continue;
   const px=W/2+cam.x+L.x*z-ox,py=H/2+cam.y+L.y*z-oy,q=L.scale*z;
   if(L.type==='img'){const iw=L.img.width*q,ih=L.img.height*q;ctx.drawImage(L.img,px-iw/2,py-ih/2,iw,ih);continue}
-  if(L.eng){draw42(L,ctx,w,h,px,py,q);continue}
-  pose(L,t);if(L.hid)continue;const sp=L.sp;sp.scale.set(q);sp.position.set(px-L.cx*q,py-L.cy*q);
-  sp.update(0);applyTint(L);if(ctx===c2){const b=sp.getLocalBounds();if(b.width>0&&b.height>0)L.lb={x:b.x,y:b.y,w:b.width,h:b.height}}
-  stage.removeChildren();stage.addChild(sp);
-  const cs=sp.slotContainers;
-  for(const run of blendRuns(sk.drawOrder,s=>s.getAttachment()&&cs[s.data.index]&&cs[s.data.index].visible)){
-   const keep=new Set(run.slots.map(s=>s.data.index)),saved=[];
-   sk.slots.forEach((s,i)=>{const c=cs[i];if(c&&c.visible&&!keep.has(i)){saved.push(c);c.visible=false}});
-   if(run.bm>1)run.slots.forEach(s=>{const c=cs[s.data.index];c.children.forEach(ch=>ch.blendMode=0);if(c.filters&&c.filters[0])c.filters[0].blendMode=0});
-   rnd.render(stage);for(const c of saved)c.visible=true;
-   ctx.globalCompositeOperation=BLEND_OPS[run.bm]||'source-over';ctx.drawImage(gc,0,0,w,h,0,0,w,h);ctx.globalCompositeOperation='source-over'}}}
+  L.E.draw(L,ctx,w,h,px,py,q)}}
 // transport
 let last=performance.now();
 let hold=false,recBar=0,gifRec=null,vidRec=null;const GIF_FPS=30,GIF_MAXPX=1000000,MP4_FPS=60,MP4_BPP=.35; // mp4: H.264 VBR, 60 fps, ~0.35 bit/pixel/frame (≈43 Mbps at 1080p60)
